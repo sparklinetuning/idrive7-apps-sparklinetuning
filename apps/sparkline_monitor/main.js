@@ -1,5 +1,5 @@
 'use strict';
-// SparkLine 0.5 - native MGU drawing, read-only, explicit demo.
+// SparkLine 0.5.1 - native MGU drawing, read-only, explicit demo.
 const fs=require('fs'),path=require('path'),mgu=require('./kit/mgu'),Car=require('./kit/car'),L=require('./logic'),bridge=require('./engine_bridge'),brand=require('./brand');
 const W=1600,H=520;
 const C={bg:'#080c10',panel:'#0c151c',edge:'#53616a',white:'#f5f7f9',muted:'#bac4cb',dim:'#86949e',cyan:'#36d8f2',blue:'#22a3c4',red:'#ff304b',green:'#53dca3',track:'#293239',amber:'#ffc76a',silver:'#c6ccd1'};
@@ -12,7 +12,7 @@ function text(c,s,x,y,z=20,col=C.white,font='label',align='left'){c.text(String(
 function line(c,x,y,X,Y,col=C.edge,w=1){c.line(x,y,X,Y,w,col);}
 function card(c,x,y,w,h,accent){
  c.roundRect(x,y,w,h,13,'#0d141a');
- if(c.card)c.card(x,y,w,h,13,[[0,'#1b252c'],[.22,'#11191f'],[1,'#0a1015']]);
+ if(c.card)c.card(x,y,w,h,13,[[0,'#1c272e'],[.20,'#111a21'],[1,'#080e13']]);
  c.strokeRoundRect(x,y,w,h,13,1.3,accent||C.edge);
  line(c,x+16,y+1,x+w-16,y+1,accent||'#87939b',.8);
 }
@@ -33,12 +33,14 @@ function metric(c,x,y,w,h,label,val,unit,raw,max,col=C.cyan){
  if(max)meter(c,x+16,y+h-14,w-32,raw,max,col);
 }
 function header(c,page,demo,select){
- c.clear(C.bg);brand.draw(c,'texture',0,0,W,H);
+ c.clear(C.bg);
+ // Deliberately restrained texture in the exposed margin; all native geometry.
+ for(let x=25;x<1535;x+=18)line(c,x,452,x+7,445,'#11191e',.8);
  c.fillRect(0,0,W,82,C.bg);
  // Original unmodified wordmark and its original tagline. Two extra diagonal strokes, silver/red only.
- if(!brand.draw(c,'logo',25,46,198,36))text(c,'SPARKLINE',25,66,29,C.white,'bold');
- c.quad([[244,49],[258,49],[239,78],[225,78]],C.silver);
- c.quad([[265,49],[279,49],[260,78],[246,78]],C.red);
+ if(!brand.draw(c,'logo',25,43,206,37))text(c,'SPARKLINE',25,66,29,C.white,'bold');
+ c.quad([[250,49],[264,49],[245,78],[231,78]],C.silver);
+ c.quad([[271,49],[285,49],[266,78],[252,78]],C.red);
  for(let i=0;i<4;i++){
   const x=334+i*215,w=207,y=46,h=32,on=page===i;
   if(on){c.roundRect(x,y,w,h,7,'#30151c');if(c.card)c.card(x,y,w,h,7,[[0,'#321921'],[1,'#120f13']]);line(c,x+15,y+h-1,x+w-15,y+h-1,C.red,2.5);}
@@ -62,7 +64,7 @@ function footer(c,page,demo,actions){
  text(c,'SPARKLINE  /  PERFORMANCE MONITOR',26,491,17,C.muted,'bold');
  text(c,demo?'SIMULATED DATA  /  NO VEHICLE CONNECTION':'READ ONLY  /  UNAVAILABLE CHANNELS HIDDEN',800,491,16,demo?C.amber:C.dim,'label','center');
  if(page===0||page===1)button(c,1280,468,255,35,'Reset peaks',false,actions.reset,'footer-reset');
- else text(c,'V0.5.0  /  ID7',1533,491,17,C.silver,'bold','right');
+ else text(c,'V0.5.1  /  ID7',1533,491,17,C.silver,'bold','right');
 }
 function polar(x,y,r,a){a*=Math.PI/180;return [x+Math.sin(a)*r,y-Math.cos(a)*r];}
 function radialLine(c,x,y,r0,r1,a,col,w){const p=polar(x,y,r0,a),q=polar(x,y,r1,a);line(c,p[0],p[1],q[0],q[1],col,w);}
@@ -73,6 +75,7 @@ function boostDial(c,x,y,r,v,target,peak,s,anim){
  // MGU arcs: INNER radius, OUTER radius, DEGREES clockwise from 12 o'clock.
  c.arc(x,y,r-23,r-5,a0,a1,'#20282e',{round:true});
  c.arc(x,y,r+2,r+4,a0,a1,'#a5b2bb');
+ c.arc(x,y,r+5,r+7,-127,25,'#366b80');
  c.arc(x,y,r-30,r-28,a0,a1,'#42515b');
  c.arc(x,y,r-23,r-5,103,135,'#54212b',{round:true});
  for(let i=0;i<=30;i++){const a=a0+i*9,major=i%5===0;radialLine(c,x,y,r-33-(major?7:0),r-30,a,major?'#c5d0d6':'#66737a',major?2:1);}
@@ -81,12 +84,12 @@ function boostDial(c,x,y,r,v,target,peak,s,anim){
   c.arc(x,y,r-23,r-5,a0,ae,C.cyan,{round:true,ramp:['#1762dc','#1cb7f3','#63efff'],rampFrom:a0,rampTo:a1});
   radialLine(c,x,y,r-27,r+5,ae,'#e8fbff',3);
  }
- if(valid(target))radialLine(c,x,y,r+6,r+15,a0+270*clamp(target/maxBar,0,1),C.white,2.5);
- if(valid(peak))radialLine(c,x,y,r+6,r+15,a0+270*clamp(peak/maxBar,0,1),C.red,3);
- text(c,'BOOST',x,y-43,20,C.muted,'bold','center');
+ if(valid(target))radialLine(c,x,y,r-24,r+7,a0+270*clamp(target/maxBar,0,1),C.white,2.5);
+ if(valid(peak))radialLine(c,x,y,r+2,r+10,a0+270*clamp(peak/maxBar,0,1),C.red,3);
+ text(c,'BOOST',x,y-40,20,C.muted,'bold','center');
  text(c,f(displayBoost(v,s),s.units==='bar'?2:1),x,y+29,70,C.white,'num','center');
  text(c,unit,x,y+55,22,C.cyan,'bold','center');
- for(let i=0;i<=6;i++){const a=a0+i*45,q=polar(x,y,(i===1||i===5)?r+16:r-38,a);if(i===0||i===6)continue;text(c,s.units==='bar'?f(i*.5,1):f(i*.5*psi,0),q[0],q[1]+5,12,C.muted,'label','center');}
+ for(let i=0;i<=6;i++){const a=a0+i*45,q=polar(x,y,(i===1||i===5)?r+13:r-41,a);if(i===0||i===6)continue;text(c,s.units==='bar'?f(i*.5,1):f(i*.5*psi,0),q[0],q[1]+5,12,C.muted,'label','center');}
 }
 function tiny(c,x,y,label,val,col=C.white){text(c,label,x,y,16,C.muted,'bold');text(c,val,x,y+29,26,col,'num');}
 function cylinders(c,v,s,demo){
@@ -110,13 +113,15 @@ function dashboard(c,v,p,s,demo,anim){
  meter(c,42,193,318,v.rpm,8000,C.red);text(c,'PEAK  '+f(p.rpm)+' RPM',42,224,17,C.muted,'bold');
  card(c,25,248,352,100);text(c,'INTAKE AIR',42,273,17,C.muted,'bold');text(c,fmtTemp(v.iatC),42,322,45,valid(v.iatC)&&v.iatC>=s.iatWarningC?C.red:C.white,'num');
  text(c,'AMB  '+fmtTemp(v.ambientC),359,287,15,C.muted,'label','right');text(c,valid(d)?'DELTA  '+(d>0?'+':'')+fmtTemp(d):'DELTA  --',359,324,16,C.cyan,'bold','right');
- card(c,386,91,788,257);boostDial(c,780,225,119,v.boostActualBar,v.boostTargetBar,p.boost,s,anim);
+ card(c,386,91,788,257);boostDial(c,780,230,116,v.boostActualBar,v.boostTargetBar,p.boost,s,anim);
+ line(c,520,126,546,126,C.white,2);
  tiny(c,405,132,'TARGET',f(displayBoost(v.boostTargetBar,s),s.units==='bar'?2:1),C.white);
+ line(c,543,225,569,225,C.red,2);
  tiny(c,405,231,'PEAK ACTUAL',f(displayBoost(p.boost,s),s.units==='bar'?2:1),C.cyan);
  tiny(c,1020,132,'PEAK TARGET',f(displayBoost(p.target,s),s.units==='bar'?2:1));
  const delta=valid(v.boostActualBar)&&valid(v.boostTargetBar)?displayBoost(v.boostActualBar-v.boostTargetBar,s):null;
  tiny(c,1020,231,'ACT - TGT',valid(delta)?(delta>0?'+':'')+f(delta,s.units==='bar'?2:1):'--',C.cyan);
- text(c,s.units==='bar'?'PRESSURE / bar':'PRESSURE / PSI',780,337,14,C.dim,'bold','center');
+ text(c,s.units==='bar'?'PRESSURE / bar':'PRESSURE / PSI',780,341,14,C.dim,'bold','center');
  metric(c,1183,91,352,126,'POWER (EST.)',f(s.power==='kw'&&valid(hp)?hp*.745699872:hp),s.power==='kw'?'kW':'HP',hp,850,C.red);
  metric(c,1183,225,352,123,'TORQUE',f(s.torque==='lbft'&&valid(v.torqueNm)?v.torqueNm*.737562:v.torqueNm),s.torque==='lbft'?'lb-ft':'Nm',v.torqueNm,1100,C.cyan);
  cylinders(c,v,s,demo);
@@ -135,15 +140,19 @@ function fuel(c,v,p,s,anim){
  metric(c,1188,190,w,h,'LAMBDA ACTUAL',f(v.lambdaActual,2),'',v.lambdaActual,1.2,C.red);
  metric(c,1188,289,w,h,'LAMBDA TARGET',f(v.lambdaTarget,2),'',v.lambdaTarget,1.2,C.cyan);
  card(c,382,91,796,289);
- c.roundRect(640,94,280,194,12,'#0a1015');
- if(!brand.draw(c,'turbo',651,98,257,189))turbine(c,780,180,71);
+ // The artwork is drawn directly via native rectangles, not a bitmap handle.
+ turbine(c,780,184,71); // visible even if a renderer silently drops the cached art
+ brand.draw(c,'turbo',649,98,262,190);
  text(c,'BOOST',780,290,17,C.muted,'bold','center');text(c,f(displayBoost(v.boostActualBar,s),s.units==='bar'?2:1),780,342,58,C.white,'num','center');text(c,s.units==='bar'?'bar':'PSI',780,367,18,C.cyan,'bold','center');
  text(c,'TURBO / ILLUSTRATION',400,119,14,C.dim,'label');
+ const bdelta=valid(v.boostActualBar)&&valid(v.boostTargetBar)?displayBoost(v.boostActualBar-v.boostTargetBar,s):null;
+ tiny(c,402,208,'BOOST DELTA',valid(bdelta)?(bdelta>0?'+':'')+f(bdelta,s.units==='bar'?2:1):'--',C.cyan);
+ tiny(c,1005,208,'PEAK TARGET',f(displayBoost(p.target,s),s.units==='bar'?2:1),C.white);
  text(c,'TARGET '+f(displayBoost(v.boostTargetBar,s),s.units==='bar'?2:1),404,360,20,C.muted,'bold');text(c,'PEAK '+f(displayBoost(p.boost,s),s.units==='bar'?2:1),1157,360,20,C.cyan,'bold','right');
  const d=L.intakeDeltaC(v.iatC,v.ambientC);
  [['IAT',fmtTemp(v.iatC)],['AMBIENT',fmtTemp(v.ambientC)],['CHARGE TEMP DELTA',valid(d)?(d>0?'+':'')+fmtTemp(d):'--']].forEach((a,i)=>{const X=25+i*506;card(c,X,391,498,58);text(c,a[0],X+16,425,17,C.muted,'bold');text(c,a[1],X+480,430,31,i===0&&valid(v.iatC)&&v.iatC>=s.iatWarningC?C.red:C.white,'num','right');});
 }
-function graph(c,series,key,x,y,w,h,lo,hi,col){let prev=null;for(let i=0;i<series.length;i++){let v=series[i][key];if(!valid(v)){prev=null;continue;}const xx=x+i*w/Math.max(1,series.length-1),yy=y+h*(1-clamp((v-lo)/(hi-lo),0,1));if(prev)line(c,prev[0],prev[1],xx,yy,col,2.8);prev=[xx,yy];}}
+function graph(c,series,key,x,y,w,h,lo,hi,col){let prev=null;for(let i=0;i<series.length;i++){let v=series[i][key];if(!valid(v)){prev=null;continue;}const xx=x+w*(series.length>1?(series[i].time-series[0].time)/Math.max(1,series[series.length-1].time-series[0].time):0),yy=y+h*(1-clamp((v-lo)/(hi-lo),0,1));if(prev)line(c,prev[0],prev[1],xx,yy,col,2.8);prev=[xx,yy];}}
 function logs(c,series,v,p,s,state,actions){
  card(c,25,91,1100,198);card(c,1135,91,400,198);
  text(c,'LIVE TELEMETRY / NORMALIZED SCALES',44,117,17,C.muted,'bold');
@@ -154,7 +163,7 @@ function logs(c,series,v,p,s,state,actions){
  text(c,'-'+f(series.length>1?(series[series.length-1].time-series[0].time)/1000:0,0)+' s',gx,280,15,C.dim);text(c,'NOW',gx+gw,280,15,C.dim,'label','right');
  [['BOOST  0-3 bar',C.cyan],['IAT  0-100 C',C.white],['HPFP  0-5500 psi',C.red],['CORRECTION  -6 to 0 deg','#a98aff']].forEach((a,i)=>{line(c,1155,120+i*30,1181,120+i*30,a[1],4);text(c,a[0],1194,126+i*30,17,a[1]);});
  text(c,'PEAK  '+f(displayBoost(p.boost,s),1)+' '+s.units,1155,265,20,C.cyan,'bold');
- const stats=[['MAX RPM',f(p.rpm)],['MAX POWER',f(s.power==='kw'&&valid(p.hp)?p.hp*.7457:p.hp)+' '+(s.power==='kw'?'kW':'HP')],['MAX TORQUE',f(s.torque==='lbft'&&valid(p.torque)?p.torque*.737562:p.torque)+' '+(s.torque==='lbft'?'lb-ft':'Nm')],['IAT PEAK',fmtTemp(p.iat)]];
+ const stats=[['MAX RPM',f(p.rpm)],['MAX POWER (EST.)',f(s.power==='kw'&&valid(p.hp)?p.hp*.7457:p.hp)+' '+(s.power==='kw'?'kW':'HP')],['MAX TORQUE',f(s.torque==='lbft'&&valid(p.torque)?p.torque*.737562:p.torque)+' '+(s.torque==='lbft'?'lb-ft':'Nm')],['IAT PEAK',fmtTemp(p.iat)]];
  card(c,25,299,1510,65);stats.forEach((a,i)=>{let x=45+i*375;text(c,a[0],x,321,16,C.muted,'bold');text(c,a[1],x,351,29,C.white,'num');if(i)line(c,x-14,311,x-14,352,C.edge);});
  button(c,25,374,215,43,state.recording?'Stop log':'Start log',state.recording,actions.toggle,'log-toggle');
  button(c,249,374,215,43,'Reset peaks',false,actions.reset,'log-reset');
