@@ -1,8 +1,8 @@
 {
   "id": "sparkline_monitor",
   "title": "SparkLine Performance",
-  "description": "Universal four-page BMW MGU performance dashboard (read-only, demo and CSV logger)",
-  "version": "0.3.0",
+  "description": "SparkLine four-page performance dashboard, native gauges, read-only telemetry and local CSV logger",
+  "version": "0.4.0",
   "vendor": "SparkLine",
   "loggingId": "OSL1",
   "iconGlyph": "SL",
@@ -94,26 +94,6 @@
       ]
     },
     {
-      "key": "theme",
-      "label": "Colour theme",
-      "type": "choice",
-      "default": "m_red",
-      "options": [
-        [
-          "m_red",
-          "M Red"
-        ],
-        [
-          "ice",
-          "Ice White"
-        ],
-        [
-          "amber",
-          "Night Amber"
-        ]
-      ]
-    },
-    {
       "key": "demo",
       "label": "Demo data",
       "type": "choice",
@@ -147,6 +127,66 @@
           "8",
           "8 cylinders"
         ]
+      ]
+    },
+    {
+      "key": "power",
+      "label": "Power units",
+      "type": "choice",
+      "default": "hp",
+      "options": [
+        [
+          "hp",
+          "HP"
+        ],
+        [
+          "kw",
+          "kW"
+        ]
+      ]
+    },
+    {
+      "key": "torque",
+      "label": "Torque units",
+      "type": "choice",
+      "default": "nm",
+      "options": [
+        [
+          "nm",
+          "Nm"
+        ],
+        [
+          "lbft",
+          "lb-ft"
+        ]
+      ]
+    },
+    {
+      "key": "flash",
+      "label": "Pulse cylinder alerts",
+      "type": "choice",
+      "default": "on",
+      "options": [
+        [
+          "on",
+          "On"
+        ],
+        [
+          "off",
+          "Off"
+        ]
+      ]
+    },
+    {
+      "key": "logHz",
+      "label": "CSV sample rate",
+      "type": "number",
+      "unit": "Hz",
+      "default": 1,
+      "steps": [
+        1,
+        2,
+        5
       ]
     }
   ]
