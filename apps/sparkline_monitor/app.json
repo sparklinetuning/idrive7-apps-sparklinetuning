@@ -1,8 +1,8 @@
 {
   "id": "sparkline_monitor",
   "title": "SparkLine Performance",
-  "description": "SparkLine premium four-page performance monitor with original brand identity, read-only telemetry and CSV logging",
-  "version": "0.6.0",
+  "description": "SparkLine performance monitor: read-only BMW signals and optional standard DME diagnostics; vehicle validation beta",
+  "version": "0.7.0",
   "vendor": "SparkLine",
   "loggingId": "OSL1",
   "mguHmi": [
@@ -10,10 +10,23 @@
   ],
   "signals": {
     "de.bmw.infotainment.vehicle.CDS": {
-      "statusEngineSpeed2": "rs"
+      "statusEngineSpeed2": "rs",
+      "statusEngineTemperature": "rs"
     },
     "de.bmw.infotainment.drivingexcitement.FES": {
       "statusActualValueTorque2": "rs"
+    },
+    "de.bmw.infrastructure.EnvironmentalInformation": {
+      "ExteriorTemperature": "s"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
     }
   },
   "screens": [
@@ -186,6 +199,22 @@
         1,
         2,
         5
+      ]
+    },
+    {
+      "key": "diagnostics",
+      "label": "Read-only DME polling (test parked)",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "on",
+          "On"
+        ]
       ]
     }
   ]
