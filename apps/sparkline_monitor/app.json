@@ -2,7 +2,7 @@
   "id": "sparkline_monitor",
   "title": "SparkLine Performance",
   "description": "SparkLine premium four-page performance monitor with original brand identity, read-only telemetry and CSV logging",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "vendor": "SparkLine",
   "loggingId": "OSL1",
   "mguHmi": [

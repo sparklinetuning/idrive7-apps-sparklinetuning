@@ -1,5 +1,5 @@
 'use strict';
-// SparkLine 0.5.2 - native MGU drawing, read-only, explicit demo.
+// SparkLine 0.6.0 - native MGU drawing, read-only, explicit demo.
 const fs=require('fs'),path=require('path'),mgu=require('./kit/mgu'),Car=require('./kit/car'),L=require('./logic'),bridge=require('./engine_bridge'),brand=require('./brand');
 const W=1600,H=520;
 const C={bg:'#080c10',panel:'#0c151c',edge:'#53616a',white:'#f5f7f9',muted:'#bac4cb',dim:'#86949e',cyan:'#36d8f2',blue:'#22a3c4',red:'#ff304b',green:'#53dca3',track:'#293239',amber:'#ffc76a',silver:'#c6ccd1'};
@@ -37,10 +37,8 @@ function header(c,page,demo,select){
  // Deliberately restrained texture in the exposed margin; all native geometry.
  for(let x=25;x<1535;x+=18)line(c,x,452,x+7,445,'#11191e',.8);
  c.fillRect(0,0,W,82,C.bg);
- // Original unmodified wordmark and its original tagline. Two extra diagonal strokes, silver/red only.
- if(!brand.draw(c,'logo',25,38,242,45))text(c,'SPARKLINE',25,66,29,C.white,'bold');
- c.quad([[287,49],[300,49],[282,78],[269,78]],C.silver);
- c.quad([[306,49],[319,49],[301,78],[288,78]],C.red);
+ // Center the existing chrome wordmark in its own header slot; no added badge stripes.
+ if(!brand.draw(c,'logo',25,38,294,45))text(c,'SPARKLINE',172,66,29,C.white,'bold','center');
  for(let i=0;i<4;i++){
   const x=334+i*215,w=207,y=46,h=32,on=page===i;
   if(on){c.roundRect(x,y,w,h,7,'#30151c');if(c.card)c.card(x,y,w,h,7,[[0,'#321921'],[1,'#120f13']]);line(c,x+15,y+h-1,x+w-15,y+h-1,C.red,2.5);}
@@ -64,7 +62,7 @@ function footer(c,page,demo,actions){
  text(c,'SPARKLINE  /  PERFORMANCE MONITOR',26,491,17,C.muted,'bold');
  text(c,demo?'SIMULATED DATA  /  NO VEHICLE CONNECTION':'READ ONLY  /  UNAVAILABLE CHANNELS HIDDEN',800,491,16,demo?C.amber:C.dim,'label','center');
  if(page===0||page===1)button(c,1280,468,255,35,'Reset peaks',false,actions.reset,'footer-reset');
- else text(c,'V0.5.2  /  ID7',1533,491,17,C.silver,'bold','right');
+ else text(c,'V0.6.0  /  ID7',1533,491,17,C.silver,'bold','right');
 }
 function polar(x,y,r,a){a*=Math.PI/180;return [x+Math.sin(a)*r,y-Math.cos(a)*r];}
 function radialLine(c,x,y,r0,r1,a,col,w){const p=polar(x,y,r0,a),q=polar(x,y,r1,a);line(c,p[0],p[1],q[0],q[1],col,w);}
@@ -141,9 +139,10 @@ function fuel(c,v,p,s,anim){
  metric(c,1188,289,w,h,'LAMBDA TARGET',f(v.lambdaTarget,2),'',v.lambdaTarget,1.2,C.cyan);
  card(c,382,91,796,289);
  // The artwork is drawn directly via native rectangles, not a bitmap handle.
- turbine(c,780,194,55); // visible even if a renderer silently drops the cached art
- brand.draw(c,'turbo',684,96,192,190);
- text(c,'BOOST',780,290,17,C.muted,'bold','center');text(c,f(displayBoost(v.boostActualBar,s),s.units==='bar'?2:1),780,342,58,C.white,'num','center');text(c,s.units==='bar'?'bar':'PSI',780,367,18,C.cyan,'bold','center');
+ turbine(c,780,181,49); // visible even if a renderer silently drops the cached art
+ brand.draw(c,'turbo',694,97,172,168);
+ // Keep the artwork above the label, with a clear gap even at larger font ascents.
+ text(c,'BOOST',780,294,20,C.white,'bold','center');text(c,f(displayBoost(v.boostActualBar,s),s.units==='bar'?2:1),780,342,58,C.white,'num','center');text(c,s.units==='bar'?'bar':'PSI',780,367,18,C.cyan,'bold','center');
  text(c,'TURBO / ILLUSTRATION',400,119,14,C.dim,'label');
  const bdelta=valid(v.boostActualBar)&&valid(v.boostTargetBar)?displayBoost(v.boostActualBar-v.boostTargetBar,s):null;
  tiny(c,402,208,'BOOST DELTA',valid(bdelta)?(bdelta>0?'+':'')+f(bdelta,s.units==='bar'?2:1):'--',C.cyan);
