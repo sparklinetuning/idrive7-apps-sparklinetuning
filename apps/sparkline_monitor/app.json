@@ -1,8 +1,8 @@
 {
   "id": "sparkline_monitor",
   "title": "SparkLine Performance",
-  "description": "SparkLine performance monitor: read-only BMW signals and optional standard DME diagnostics; vehicle validation beta",
-  "version": "0.7.0",
+  "description": "SparkLine read-only performance monitor with BMW-family diagnostic candidates from Live Data and M Vitals",
+  "version": "0.8.0",
   "vendor": "SparkLine",
   "loggingId": "OSL1",
   "mguHmi": [
@@ -14,7 +14,8 @@
       "statusEngineTemperature": "rs"
     },
     "de.bmw.infotainment.drivingexcitement.FES": {
-      "statusActualValueTorque2": "rs"
+      "statusActualValueTorque2": "rs",
+      "statusSwitchDriveDynamicSport2": "rs"
     },
     "de.bmw.infrastructure.EnvironmentalInformation": {
       "ExteriorTemperature": "s"
@@ -27,6 +28,10 @@
       "_broadcasts": [
         "sendTasuResponse"
       ]
+    },
+    "de.bmw.infotainment.vehicle.Vehicle": {
+      "_optional": "Sport display boost units",
+      "statusNewCurrentUnitsStatusExt": "rs"
     }
   },
   "screens": [
