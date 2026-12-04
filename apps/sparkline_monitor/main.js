@@ -1,8 +1,8 @@
 'use strict';
-// SparkLine 0.4 - native MGU drawing, read-only, explicit demo.
-const fs=require('fs'),path=require('path'),mgu=require('./kit/mgu'),Car=require('./kit/car'),L=require('./logic'),bridge=require('./engine_bridge');
+// SparkLine 0.5 - native MGU drawing, read-only, explicit demo.
+const fs=require('fs'),path=require('path'),mgu=require('./kit/mgu'),Car=require('./kit/car'),L=require('./logic'),bridge=require('./engine_bridge'),brand=require('./brand');
 const W=1600,H=520;
-const C={bg:'#080d13',panel:'#111c27',edge:'#344654',white:'#f4f8ff',muted:'#a0b4c5',dim:'#698091',cyan:'#31d9fa',blue:'#1778d7',red:'#ff3656',green:'#53dca3',track:'#243747',amber:'#ffc76a'};
+const C={bg:'#080c10',panel:'#0c151c',edge:'#53616a',white:'#f5f7f9',muted:'#bac4cb',dim:'#86949e',cyan:'#36d8f2',blue:'#22a3c4',red:'#ff304b',green:'#53dca3',track:'#293239',amber:'#ffc76a',silver:'#c6ccd1'};
 const P=['Dashboard','Fuel & Turbo','Logs','Settings'];
 const valid=L.isNum,clamp=L.clamp;
 const f=(v,d=0)=>valid(v)?v.toFixed(d):'--';
@@ -11,9 +11,10 @@ const psi=14.5037738;
 function text(c,s,x,y,z=20,col=C.white,font='label',align='left'){c.text(String(s),x,y,z,col,{font,align});}
 function line(c,x,y,X,Y,col=C.edge,w=1){c.line(x,y,X,Y,w,col);}
 function card(c,x,y,w,h,accent){
- c.roundRect(x,y,w,h,13,'#101923');
- if(c.card)c.card(x,y,w,h,13,[[0,'#182633'],[.45,'#111b25'],[1,'#0c131c']]);
+ c.roundRect(x,y,w,h,13,'#0d141a');
+ if(c.card)c.card(x,y,w,h,13,[[0,'#1b252c'],[.22,'#11191f'],[1,'#0a1015']]);
  c.strokeRoundRect(x,y,w,h,13,1.3,accent||C.edge);
+ line(c,x+16,y+1,x+w-16,y+1,accent||'#87939b',.8);
 }
 function button(c,x,y,w,h,label,on,fn,key){
  c.roundRect(x,y,w,h,9,on?'#4a1423':'#121f2a');
@@ -31,17 +32,22 @@ function metric(c,x,y,w,h,label,val,unit,raw,max,col=C.cyan){
  text(c,val,x+16,y+65,42,C.white,'num');text(c,unit,x+w-16,y+65,17,col,'label','right');
  if(max)meter(c,x+16,y+h-14,w-32,raw,max,col);
 }
-function header(c,page,demo){
- c.clear(C.bg);
- // Leave room for native HMI header overlay (v0.3 clipped the custom title).
- c.fillRect(0,0,W,45,C.bg);
- for(let i=0;i<3;i++)c.quad([[31+i*12,51],[42+i*12,51],[32+i*12,72],[21+i*12,72]],C.red);
- text(c,'SPARKLINE',65,71,25,C.white,'bold');text(c,'PERFORMANCE',245,71,25,C.red,'bold');
- text(c,P[page].toUpperCase(),800,71,21,C.white,'bold','center');
- c.roundRect(1190,49,344,27,8,demo?'#3e2c13':'#13242b');
- c.circle(1206,62,4,demo?C.amber:C.cyan);
- text(c,demo?'DEMO - SIMULATED':'BMW MGU / READ ONLY',1365,69,16,demo?C.amber:C.muted,'bold','center');
- line(c,25,82,1535,82,'#30424f');
+function header(c,page,demo,select){
+ c.clear(C.bg);brand.draw(c,'texture',0,0,W,H);
+ c.fillRect(0,0,W,82,C.bg);
+ // Original unmodified wordmark and its original tagline. Two extra diagonal strokes, silver/red only.
+ if(!brand.draw(c,'logo',25,46,198,36))text(c,'SPARKLINE',25,66,29,C.white,'bold');
+ c.quad([[244,49],[258,49],[239,78],[225,78]],C.silver);
+ c.quad([[265,49],[279,49],[260,78],[246,78]],C.red);
+ for(let i=0;i<4;i++){
+  const x=334+i*215,w=207,y=46,h=32,on=page===i;
+  if(on){c.roundRect(x,y,w,h,7,'#30151c');if(c.card)c.card(x,y,w,h,7,[[0,'#321921'],[1,'#120f13']]);line(c,x+15,y+h-1,x+w-15,y+h-1,C.red,2.5);}
+  icon(c,i,x+24,y+17,on?C.white:C.muted);text(c,P[i],x+w/2+12,y+24,18,on?C.white:C.muted,'bold','center');
+  if(c.target)c.target(x,y,w,h,()=>select(i),'nav-'+i);
+ }
+ c.roundRect(1211,47,324,29,8,demo?'#302414':'#132026');c.circle(1227,61,4,demo?C.amber:C.silver);
+ text(c,demo?'DEMO / SIMULATED':'BMW MGU / READ ONLY',1380,68,16,demo?C.amber:C.muted,'bold','center');
+ line(c,25,83,1535,83,'#53616a');
 }
 function icon(c,i,x,y,col){
  if(i===0){c.arc(x,y+3,11,13,-130,130,col);line(c,x,y+3,x+7,y-5,col,2);c.circle(x,y+3,2.5,col);}
@@ -49,15 +55,14 @@ function icon(c,i,x,y,col){
  if(i===2){line(c,x-12,y+10,x-12,y-10,col,2);line(c,x-12,y+10,x+13,y+10,col,2);line(c,x-9,y+4,x-2,y-3,col,2);line(c,x-2,y-3,x+4,y+1,col,2);line(c,x+4,y+1,x+12,y-9,col,2);}
  if(i===3){c.arc(x,y,8,11,0,360,col);for(let j=0;j<8;j++){const a=j*Math.PI/4;line(c,x+Math.sin(a)*10,y-Math.cos(a)*10,x+Math.sin(a)*14,y-Math.cos(a)*14,col,2.5);}}
 }
-function nav(c,page,select){
- line(c,25,459,1535,459,'#394a57');
- for(let i=0;i<4;i++){const x=25+i*379,w=372,y=466,h=43,on=page===i;
-  c.roundRect(x,y,w,h,9,on?'#431322':'#111c27');
-  if(c.card)c.card(x,y,w,h,9,on?[[0,'#672438'],[1,'#290e1a']]:[[0,'#1b2835'],[1,'#0c141e']]);
-  c.strokeRoundRect(x,y,w,h,9,1.4,on?C.red:C.edge);if(on)c.fillRect(x+20,y+1,w-40,2,C.red);
-  icon(c,i,x+31,y+22,on?C.white:C.muted);text(c,P[i],x+w/2+12,y+29,21,on?C.white:C.muted,'bold','center');
-  if(c.target)c.target(x,y,w,h,()=>select(i),'nav-'+i);
- }
+function footer(c,page,demo,actions){
+ line(c,25,459,1535,459,'#3b464d');
+ // A thin, restrained red highlight echoes the approved icon.
+ line(c,25,459,175,459,C.red,2);
+ text(c,'SPARKLINE  /  PERFORMANCE MONITOR',26,491,17,C.muted,'bold');
+ text(c,demo?'SIMULATED DATA  /  NO VEHICLE CONNECTION':'READ ONLY  /  UNAVAILABLE CHANNELS HIDDEN',800,491,16,demo?C.amber:C.dim,'label','center');
+ if(page===0||page===1)button(c,1280,468,255,35,'Reset peaks',false,actions.reset,'footer-reset');
+ else text(c,'V0.5.0  /  ID7',1533,491,17,C.silver,'bold','right');
 }
 function polar(x,y,r,a){a*=Math.PI/180;return [x+Math.sin(a)*r,y-Math.cos(a)*r];}
 function radialLine(c,x,y,r0,r1,a,col,w){const p=polar(x,y,r0,a),q=polar(x,y,r1,a);line(c,p[0],p[1],q[0],q[1],col,w);}
@@ -66,11 +71,11 @@ function boostDial(c,x,y,r,v,target,peak,s,anim){
  const unit=s.units==='bar'?'bar':'PSI',maxBar=3.0,frac=valid(v)?clamp(anim/maxBar,0,1):0;
  const a0=-135,a1=135,ae=a0+270*frac;
  // MGU arcs: INNER radius, OUTER radius, DEGREES clockwise from 12 o'clock.
- c.arc(x,y,r-23,r-5,a0,a1,'#142331',{round:true});
- c.arc(x,y,r+2,r+4,a0,a1,'#7791a2');
- c.arc(x,y,r-30,r-28,a0,a1,'#2c475a');
- c.arc(x,y,r-23,r-5,103,135,'#4b2433',{round:true});
- for(let i=0;i<=18;i++){const a=a0+i*15,major=i%3===0;radialLine(c,x,y,r-35-(major?7:0),r-32,a,major?'#9db2c4':'#50697d',major?2:1);}
+ c.arc(x,y,r-23,r-5,a0,a1,'#20282e',{round:true});
+ c.arc(x,y,r+2,r+4,a0,a1,'#a5b2bb');
+ c.arc(x,y,r-30,r-28,a0,a1,'#42515b');
+ c.arc(x,y,r-23,r-5,103,135,'#54212b',{round:true});
+ for(let i=0;i<=30;i++){const a=a0+i*9,major=i%5===0;radialLine(c,x,y,r-33-(major?7:0),r-30,a,major?'#c5d0d6':'#66737a',major?2:1);}
  if(valid(v)&&frac>.002){
   c.arc(x,y,r-27,r+1,a0,ae,'#123b52',{round:true});
   c.arc(x,y,r-23,r-5,a0,ae,C.cyan,{round:true,ramp:['#1762dc','#1cb7f3','#63efff'],rampFrom:a0,rampTo:a1});
@@ -79,9 +84,9 @@ function boostDial(c,x,y,r,v,target,peak,s,anim){
  if(valid(target))radialLine(c,x,y,r+6,r+15,a0+270*clamp(target/maxBar,0,1),C.white,2.5);
  if(valid(peak))radialLine(c,x,y,r+6,r+15,a0+270*clamp(peak/maxBar,0,1),C.red,3);
  text(c,'BOOST',x,y-43,20,C.muted,'bold','center');
- text(c,f(displayBoost(v,s),1),x,y+30,78,C.white,'num','center');
+ text(c,f(displayBoost(v,s),s.units==='bar'?2:1),x,y+29,70,C.white,'num','center');
  text(c,unit,x,y+55,22,C.cyan,'bold','center');
- text(c,'0',x-r*.80,y+r*.69,16,C.dim,'label','center');text(c,s.units==='bar'?'3':'43.5',x+r*.80,y+r*.69,16,C.dim,'label','center');
+ for(let i=0;i<=6;i++){const a=a0+i*45,q=polar(x,y,(i===1||i===5)?r+16:r-38,a);if(i===0||i===6)continue;text(c,s.units==='bar'?f(i*.5,1):f(i*.5*psi,0),q[0],q[1]+5,12,C.muted,'label','center');}
 }
 function tiny(c,x,y,label,val,col=C.white){text(c,label,x,y,16,C.muted,'bold');text(c,val,x,y+29,26,col,'num');}
 function cylinders(c,v,s,demo){
@@ -99,22 +104,21 @@ function cylinders(c,v,s,demo){
  }
 }
 function dashboard(c,v,p,s,demo,anim){
- const hp=L.computePowerHp(v.torqueNm,v.rpm);
- metric(c,25,91,352,126,'ENGINE SPEED',valid(v.rpm)?String(Math.round(v.rpm)):'--','RPM',v.rpm,8000,C.red);
- metric(c,25,225,352,123,'POWER (EST.)',f(s.power==='kw'&&valid(hp)?hp*.745699872:hp),s.power==='kw'?'kW':'HP',hp,850,C.red);
- card(c,386,91,788,257);
- boostDial(c,780,222,119,v.boostActualBar,v.boostTargetBar,p.boost,s,anim);
- tiny(c,405,137,'TARGET',f(displayBoost(v.boostTargetBar,s),1),C.white);
- tiny(c,405,218,'PEAK ACTUAL',f(displayBoost(p.boost,s),1),C.cyan);
- tiny(c,1012,137,'PEAK TARGET',f(displayBoost(p.target,s),1));
+ const hp=L.computePowerHp(v.torqueNm,v.rpm),d=L.intakeDeltaC(v.iatC,v.ambientC);
+ card(c,25,91,352,148);text(c,'ENGINE SPEED',41,117,18,C.muted,'bold');
+ text(c,valid(v.rpm)?String(Math.round(v.rpm)).replace(/\B(?=(\d{3})+(?!\d))/g,','):'--',41,175,57,C.white,'num');text(c,'RPM',359,175,18,C.muted,'label','right');
+ meter(c,42,193,318,v.rpm,8000,C.red);text(c,'PEAK  '+f(p.rpm)+' RPM',42,224,17,C.muted,'bold');
+ card(c,25,248,352,100);text(c,'INTAKE AIR',42,273,17,C.muted,'bold');text(c,fmtTemp(v.iatC),42,322,45,valid(v.iatC)&&v.iatC>=s.iatWarningC?C.red:C.white,'num');
+ text(c,'AMB  '+fmtTemp(v.ambientC),359,287,15,C.muted,'label','right');text(c,valid(d)?'DELTA  '+(d>0?'+':'')+fmtTemp(d):'DELTA  --',359,324,16,C.cyan,'bold','right');
+ card(c,386,91,788,257);boostDial(c,780,225,119,v.boostActualBar,v.boostTargetBar,p.boost,s,anim);
+ tiny(c,405,132,'TARGET',f(displayBoost(v.boostTargetBar,s),s.units==='bar'?2:1),C.white);
+ tiny(c,405,231,'PEAK ACTUAL',f(displayBoost(p.boost,s),s.units==='bar'?2:1),C.cyan);
+ tiny(c,1020,132,'PEAK TARGET',f(displayBoost(p.target,s),s.units==='bar'?2:1));
  const delta=valid(v.boostActualBar)&&valid(v.boostTargetBar)?displayBoost(v.boostActualBar-v.boostTargetBar,s):null;
- tiny(c,1012,218,'ACT - TGT',valid(delta)?(delta>0?'+':'')+f(delta,1):'--',C.cyan);
- text(c,'TARGET  |  PEAK',780,339,15,C.dim,'bold','center');
- metric(c,1183,91,352,126,'TORQUE',f(s.torque==='lbft'&&valid(v.torqueNm)?v.torqueNm*.737562:v.torqueNm),s.torque==='lbft'?'lb-ft':'Nm',v.torqueNm,1100,C.blue);
- card(c,1183,225,352,123);
- tiny(c,1199,251,'INTAKE AIR',fmtTemp(v.iatC),valid(v.iatC)&&v.iatC>=s.iatWarningC?C.red:C.white);
- tiny(c,1370,251,'AMBIENT',fmtTemp(v.ambientC));
- const d=L.intakeDeltaC(v.iatC,v.ambientC);text(c,'DELTA  '+(valid(d)?(d>0?'+':'')+fmtTemp(d):'--'),1200,330,20,C.cyan,'bold');
+ tiny(c,1020,231,'ACT - TGT',valid(delta)?(delta>0?'+':'')+f(delta,s.units==='bar'?2:1):'--',C.cyan);
+ text(c,s.units==='bar'?'PRESSURE / bar':'PRESSURE / PSI',780,337,14,C.dim,'bold','center');
+ metric(c,1183,91,352,126,'POWER (EST.)',f(s.power==='kw'&&valid(hp)?hp*.745699872:hp),s.power==='kw'?'kW':'HP',hp,850,C.red);
+ metric(c,1183,225,352,123,'TORQUE',f(s.torque==='lbft'&&valid(v.torqueNm)?v.torqueNm*.737562:v.torqueNm),s.torque==='lbft'?'lb-ft':'Nm',v.torqueNm,1100,C.cyan);
  cylinders(c,v,s,demo);
 }
 function turbine(c,x,y,r){
@@ -130,11 +134,12 @@ function fuel(c,v,p,s,anim){
  metric(c,1188,91,w,h,'LPFP',f(v.lpfpPsi),'PSI',v.lpfpPsi,120,C.red);
  metric(c,1188,190,w,h,'LAMBDA ACTUAL',f(v.lambdaActual,2),'',v.lambdaActual,1.2,C.red);
  metric(c,1188,289,w,h,'LAMBDA TARGET',f(v.lambdaTarget,2),'',v.lambdaTarget,1.2,C.cyan);
- card(c,382,91,796,289);boostDial(c,780,218,119,v.boostActualBar,v.boostTargetBar,p.boost,s,anim);
- turbine(c,496,247,37);turbine(c,1064,247,37);text(c,'COMPRESSOR',496,303,16,C.dim,'bold','center');text(c,'COMPRESSOR',1064,303,16,C.dim,'bold','center');
- // Decorative turbo graphics, not a claim about vehicle configuration.
- text(c,'TURBO GRAPHICS - ILLUSTRATIVE',780,322,15,C.dim,'label','center');
- text(c,'TARGET '+f(displayBoost(v.boostTargetBar,s),1),404,360,20,C.muted,'bold');text(c,'PEAK '+f(displayBoost(p.boost,s),1),1157,360,20,C.cyan,'bold','right');
+ card(c,382,91,796,289);
+ c.roundRect(640,94,280,194,12,'#0a1015');
+ if(!brand.draw(c,'turbo',651,98,257,189))turbine(c,780,180,71);
+ text(c,'BOOST',780,290,17,C.muted,'bold','center');text(c,f(displayBoost(v.boostActualBar,s),s.units==='bar'?2:1),780,342,58,C.white,'num','center');text(c,s.units==='bar'?'bar':'PSI',780,367,18,C.cyan,'bold','center');
+ text(c,'TURBO / ILLUSTRATION',400,119,14,C.dim,'label');
+ text(c,'TARGET '+f(displayBoost(v.boostTargetBar,s),s.units==='bar'?2:1),404,360,20,C.muted,'bold');text(c,'PEAK '+f(displayBoost(p.boost,s),s.units==='bar'?2:1),1157,360,20,C.cyan,'bold','right');
  const d=L.intakeDeltaC(v.iatC,v.ambientC);
  [['IAT',fmtTemp(v.iatC)],['AMBIENT',fmtTemp(v.ambientC)],['CHARGE TEMP DELTA',valid(d)?(d>0?'+':'')+fmtTemp(d):'--']].forEach((a,i)=>{const X=25+i*506;card(c,X,391,498,58);text(c,a[0],X+16,425,17,C.muted,'bold');text(c,a[1],X+480,430,31,i===0&&valid(v.iatC)&&v.iatC>=s.iatWarningC?C.red:C.white,'num','right');});
 }
@@ -143,8 +148,8 @@ function logs(c,series,v,p,s,state,actions){
  card(c,25,91,1100,198);card(c,1135,91,400,198);
  text(c,'LIVE TELEMETRY / NORMALIZED SCALES',44,117,17,C.muted,'bold');
  const gx=65,gy=131,gw=1033,gh=126;
- for(let i=0;i<=4;i++)line(c,gx,gy+i*gh/4,gx+gw,gy+i*gh/4,'#273b4b');
- for(let i=0;i<=8;i++)line(c,gx+i*gw/8,gy,gx+i*gw/8,gy+gh,'#203140');
+ for(let i=0;i<=4;i++)line(c,gx,gy+i*gh/4,gx+gw,gy+i*gh/4,'#303b43');
+ for(let i=0;i<=8;i++)line(c,gx+i*gw/8,gy,gx+i*gw/8,gy+gh,'#232d33');
  graph(c,series,'boostActualBar',gx,gy,gw,gh,0,3,C.cyan);graph(c,series,'iatC',gx,gy,gw,gh,0,100,C.white);graph(c,series,'hpfpActualPsi',gx,gy,gw,gh,0,5500,C.red);graph(c,series,'worst',gx,gy,gw,gh,-6,0,'#a98aff');
  text(c,'-'+f(series.length>1?(series[series.length-1].time-series[0].time)/1000:0,0)+' s',gx,280,15,C.dim);text(c,'NOW',gx+gw,280,15,C.dim,'label','right');
  [['BOOST  0-3 bar',C.cyan],['IAT  0-100 C',C.white],['HPFP  0-5500 psi',C.red],['CORRECTION  -6 to 0 deg','#a98aff']].forEach((a,i)=>{line(c,1155,120+i*30,1181,120+i*30,a[1],4);text(c,a[0],1194,126+i*30,17,a[1]);});
@@ -159,7 +164,7 @@ function logs(c,series,v,p,s,state,actions){
  text(c,state.file?'Last file: '+state.file:'Logs stored locally in the app data folder.',26,444,16,C.dim);
 }
 function settings(c,s,demo,actions){
- const row=(x,y,w,label,val,key)=>{text(c,label,x+15,y+24,19,C.muted);c.roundRect(x+w-164,y+3,150,29,8,'#142f3c');c.strokeRoundRect(x+w-164,y+3,150,29,8,1,C.cyan);text(c,val,x+w-89,y+24,17,C.cyan,'bold','center');if(c.target)c.target(x,y,w,35,()=>actions.cycle(key),'set-'+key);};
+ const row=(x,y,w,label,val,key)=>{text(c,label,x+15,y+24,19,C.muted);c.roundRect(x+w-164,y+3,150,29,8,'#15262d');c.strokeRoundRect(x+w-164,y+3,150,29,8,1,C.cyan);text(c,val,x+w-89,y+24,17,C.cyan,'bold','center');if(c.target)c.target(x,y,w,35,()=>actions.cycle(key),'set-'+key);};
  const group=(x,y,w,h,title)=>{card(c,x,y,w,h);text(c,title,x+15,y+26,20,C.white,'bold');line(c,x+15,y+35,x+w-15,y+35,C.edge);};
  group(25,91,748,161,'UNITS & DISPLAY');row(38,130,722,'Boost units',s.units==='bar'?'bar':'PSI','units');row(38,168,722,'Power',s.power==='kw'?'kW':'HP','power');row(38,206,722,'Torque',s.torque==='lbft'?'lb-ft':'Nm','torque');
  group(783,91,752,161,'ALERTS');row(796,130,726,'Ignition correction',s.knockThreshold+'°','knockThreshold');row(796,168,726,'IAT display threshold',s.iatWarningC+'°C','iatWarningC');row(796,206,726,'Red pulse on alert',s.flash==='on'?'ON':'OFF','flash');
@@ -193,6 +198,6 @@ mgu.run({async start(ctx){
   if(now-lastSample>=1000/s.logHz){lastSample=now;const corr=v.verifiedCorrections?v.corrections.filter(valid):[];series.push(Object.assign({time:now,worst:corr.length?Math.min.apply(null,corr):null},v));if(series.length>150)series.shift();
    if(state.recording){try{const a=[new Date(now).toISOString(),demo?'DEMO':'LIVE',v.rpm,v.torqueNm,v.boostActualBar,v.boostTargetBar,v.iatC,v.ambientC,v.wgdc,v.hpfpActualPsi,v.hpfpTargetPsi,v.lpfpPsi,v.lambdaActual,v.lambdaTarget];for(let i=0;i<8;i++)a.push(v.verifiedCorrections?v.corrections[i]:null);fs.appendFileSync(state.fullPath,a.map(x=>x==null?'':x).join(',')+'\n');state.count++;state.status='Recording / '+state.count+' samples';}catch(e){state.recording=false;state.status='CSV write failed';}}
   }
-  const c=ctx.canvas(W,H);header(c,page,demo);if(page===0)dashboard(c,v,peaks,s,demo,anim);if(page===1)fuel(c,v,peaks,s,anim);if(page===2)logs(c,series,v,peaks,s,state,actions);if(page===3)settings(c,s,demo,actions);nav(c,page,select);return ctx.ui.image('MAIN_GFX',c);
+  const c=ctx.canvas(W,H);header(c,page,demo,select);if(page===0)dashboard(c,v,peaks,s,demo,anim);if(page===1)fuel(c,v,peaks,s,anim);if(page===2)logs(c,series,v,peaks,s,state,actions);if(page===3)settings(c,s,demo,actions);footer(c,page,demo,actions);return ctx.ui.image('MAIN_GFX',c);
  });
 }});

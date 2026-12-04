@@ -1,11 +1,10 @@
 {
   "id": "sparkline_monitor",
   "title": "SparkLine Performance",
-  "description": "SparkLine four-page performance dashboard, native gauges, read-only telemetry and local CSV logger",
-  "version": "0.4.0",
+  "description": "SparkLine premium four-page performance monitor with original brand identity, read-only telemetry and CSV logging",
+  "version": "0.5.0",
   "vendor": "SparkLine",
   "loggingId": "OSL1",
-  "iconGlyph": "SL",
   "mguHmi": [
     "ID7"
   ],
