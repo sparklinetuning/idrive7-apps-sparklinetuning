@@ -1,5 +1,5 @@
 'use strict';
-// SparkLine 0.5.1 - native MGU drawing, read-only, explicit demo.
+// SparkLine 0.5.2 - native MGU drawing, read-only, explicit demo.
 const fs=require('fs'),path=require('path'),mgu=require('./kit/mgu'),Car=require('./kit/car'),L=require('./logic'),bridge=require('./engine_bridge'),brand=require('./brand');
 const W=1600,H=520;
 const C={bg:'#080c10',panel:'#0c151c',edge:'#53616a',white:'#f5f7f9',muted:'#bac4cb',dim:'#86949e',cyan:'#36d8f2',blue:'#22a3c4',red:'#ff304b',green:'#53dca3',track:'#293239',amber:'#ffc76a',silver:'#c6ccd1'};
@@ -38,9 +38,9 @@ function header(c,page,demo,select){
  for(let x=25;x<1535;x+=18)line(c,x,452,x+7,445,'#11191e',.8);
  c.fillRect(0,0,W,82,C.bg);
  // Original unmodified wordmark and its original tagline. Two extra diagonal strokes, silver/red only.
- if(!brand.draw(c,'logo',25,43,206,37))text(c,'SPARKLINE',25,66,29,C.white,'bold');
- c.quad([[250,49],[264,49],[245,78],[231,78]],C.silver);
- c.quad([[271,49],[285,49],[266,78],[252,78]],C.red);
+ if(!brand.draw(c,'logo',25,38,242,45))text(c,'SPARKLINE',25,66,29,C.white,'bold');
+ c.quad([[287,49],[300,49],[282,78],[269,78]],C.silver);
+ c.quad([[306,49],[319,49],[301,78],[288,78]],C.red);
  for(let i=0;i<4;i++){
   const x=334+i*215,w=207,y=46,h=32,on=page===i;
   if(on){c.roundRect(x,y,w,h,7,'#30151c');if(c.card)c.card(x,y,w,h,7,[[0,'#321921'],[1,'#120f13']]);line(c,x+15,y+h-1,x+w-15,y+h-1,C.red,2.5);}
@@ -64,7 +64,7 @@ function footer(c,page,demo,actions){
  text(c,'SPARKLINE  /  PERFORMANCE MONITOR',26,491,17,C.muted,'bold');
  text(c,demo?'SIMULATED DATA  /  NO VEHICLE CONNECTION':'READ ONLY  /  UNAVAILABLE CHANNELS HIDDEN',800,491,16,demo?C.amber:C.dim,'label','center');
  if(page===0||page===1)button(c,1280,468,255,35,'Reset peaks',false,actions.reset,'footer-reset');
- else text(c,'V0.5.1  /  ID7',1533,491,17,C.silver,'bold','right');
+ else text(c,'V0.5.2  /  ID7',1533,491,17,C.silver,'bold','right');
 }
 function polar(x,y,r,a){a*=Math.PI/180;return [x+Math.sin(a)*r,y-Math.cos(a)*r];}
 function radialLine(c,x,y,r0,r1,a,col,w){const p=polar(x,y,r0,a),q=polar(x,y,r1,a);line(c,p[0],p[1],q[0],q[1],col,w);}
@@ -127,9 +127,9 @@ function dashboard(c,v,p,s,demo,anim){
  cylinders(c,v,s,demo);
 }
 function turbine(c,x,y,r){
- c.arc(x,y,r-7,r+2,0,360,'#354b5c');c.arc(x,y,r-5,r-1,0,360,'#738c9f');c.circle(x,y,r-10,'#08121a');
- for(let i=0;i<7;i++){const a=i*360/7;const p=polar(x,y,r-12,a),q=polar(x,y,r*.36,a+38),u=polar(x,y,r-12,a+18);c.quad([[x,y],p,u,q],i%2?'#1e6283':'#327f9d');}
- c.circle(x,y,6,'#81cee3');c.arc(x,y,r+4,r+6,-55,130,'#1d799b');
+ c.arc(x,y,r-7,r+2,0,360,'#565d64');c.arc(x,y,r-5,r-1,0,360,'#b5bac0');c.circle(x,y,r-10,'#08121a');
+ for(let i=0;i<7;i++){const a=i*360/7;const p=polar(x,y,r-12,a),q=polar(x,y,r*.36,a+38),u=polar(x,y,r-12,a+18);c.quad([[x,y],p,u,q],i%2?'#991323':'#ef263c');}
+ c.circle(x,y,6,'#c6ccd1');c.arc(x,y,r+4,r+6,-55,130,'#a82132');
 }
 function fuel(c,v,p,s,anim){
  const x=25,w=347,h=91;
@@ -141,8 +141,8 @@ function fuel(c,v,p,s,anim){
  metric(c,1188,289,w,h,'LAMBDA TARGET',f(v.lambdaTarget,2),'',v.lambdaTarget,1.2,C.cyan);
  card(c,382,91,796,289);
  // The artwork is drawn directly via native rectangles, not a bitmap handle.
- turbine(c,780,184,71); // visible even if a renderer silently drops the cached art
- brand.draw(c,'turbo',649,98,262,190);
+ turbine(c,780,194,55); // visible even if a renderer silently drops the cached art
+ brand.draw(c,'turbo',684,96,192,190);
  text(c,'BOOST',780,290,17,C.muted,'bold','center');text(c,f(displayBoost(v.boostActualBar,s),s.units==='bar'?2:1),780,342,58,C.white,'num','center');text(c,s.units==='bar'?'bar':'PSI',780,367,18,C.cyan,'bold','center');
  text(c,'TURBO / ILLUSTRATION',400,119,14,C.dim,'label');
  const bdelta=valid(v.boostActualBar)&&valid(v.boostTargetBar)?displayBoost(v.boostActualBar-v.boostTargetBar,s):null;
