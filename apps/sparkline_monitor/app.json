@@ -1,8 +1,8 @@
 {
   "id": "sparkline_monitor",
   "title": "SparkLine Performance",
-  "description": "Read-only SparkLine S58 boost, IAT, torque and per-cylinder telemetry dashboard",
-  "version": "0.2.0",
+  "description": "Universal four-page BMW MGU performance dashboard (read-only, demo and CSV logger)",
+  "version": "0.3.0",
   "vendor": "SparkLine",
   "loggingId": "OSL1",
   "iconGlyph": "SL",
@@ -24,8 +24,16 @@
       "title": "SparkLine Performance",
       "buttons": [
         [
-          "BTN_PEAK",
-          "Reset peak"
+          "BTN_ACTION",
+          "Log / Reset peak"
+        ],
+        [
+          "BTN_PAGE",
+          "Next page"
+        ],
+        [
+          "BTN_PREV",
+          "Previous page"
         ],
         [
           "BTN_SETTINGS",
@@ -118,6 +126,26 @@
         [
           "on",
           "Always"
+        ]
+      ]
+    },
+    {
+      "key": "cylinders",
+      "label": "Cylinder layout",
+      "type": "choice",
+      "default": "6",
+      "options": [
+        [
+          "4",
+          "4 cylinders"
+        ],
+        [
+          "6",
+          "6 cylinders"
+        ],
+        [
+          "8",
+          "8 cylinders"
         ]
       ]
     }
