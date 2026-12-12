@@ -28,6 +28,7 @@ function normalize(sample) {
     torqueNm: isNum(s.torqueNm) && s.torqueNm >= 0 && s.torqueNm < 2500 ? s.torqueNm : null,
     boostActualBar: isNum(s.boostActualBar) && s.boostActualBar >= -1 && s.boostActualBar < 5 ? s.boostActualBar : null,
     boostTargetBar: isNum(s.boostTargetBar) && s.boostTargetBar >= -1 && s.boostTargetBar < 5 ? s.boostTargetBar : null,
+    boostDeltaBar: isNum(s.boostDeltaBar) ? s.boostDeltaBar : null,
     corrections: Array.from({length: Math.min(12, Math.max(4, (Array.isArray(s.corrections) && s.corrections.length) || 6))}, (_, i) => isNum(a[i]) && Math.abs(a[i]) < 45 ? a[i] : null),
     verifiedCorrections: s.verifiedCorrections === true,
     boostApproximate: s.boostApproximate===true,

@@ -1,8 +1,8 @@
 {
   "id": "sparkline_monitor",
   "title": "SparkLine Performance",
-  "description": "SparkLine read-only performance monitor with BMW-family diagnostic candidates from Live Data and M Vitals",
-  "version": "0.8.0",
+  "description": "SparkLine read-only performance monitor with live BMW DME telemetry",
+  "version": "0.9.0",
   "vendor": "SparkLine",
   "loggingId": "OSL1",
   "mguHmi": [
@@ -78,7 +78,7 @@
     },
     {
       "key": "knockThreshold",
-      "label": "Correction alert (degrees)",
+      "label": "Retard alert (degrees)",
       "type": "number",
       "unit": "deg",
       "default": 3,
@@ -208,9 +208,10 @@
     },
     {
       "key": "diagnostics",
-      "label": "Read-only DME polling (test parked)",
+      "label": "DME read-only polling",
       "type": "choice",
-      "default": "off",
+      "default": "on",
+      "reset": 1,
       "options": [
         [
           "off",
