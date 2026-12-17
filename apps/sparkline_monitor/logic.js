@@ -22,7 +22,7 @@ function iatStatus(iatC, alertC) {
 function format(x, places) { return isNum(x) ? x.toFixed(places || 0) : '--'; }
 function normalize(sample) {
   const s = sample || {};
-  const a = Array.isArray(s.corrections) ? s.corrections : [];
+  const a = s.verifiedCorrections === true && Array.isArray(s.corrections) ? s.corrections : [];
   return {
     rpm: isNum(s.rpm) && s.rpm >= 0 && s.rpm < 10000 ? s.rpm : null,
     torqueNm: isNum(s.torqueNm) && s.torqueNm >= 0 && s.torqueNm < 2500 ? s.torqueNm : null,
@@ -30,7 +30,7 @@ function normalize(sample) {
     boostTargetBar: isNum(s.boostTargetBar) && s.boostTargetBar >= -1 && s.boostTargetBar < 5 ? s.boostTargetBar : null,
     boostDeltaBar: isNum(s.boostDeltaBar) ? s.boostDeltaBar : null,
     corrections: Array.from({length: Math.min(12, Math.max(4, (Array.isArray(s.corrections) && s.corrections.length) || 6))}, (_, i) => isNum(a[i]) && Math.abs(a[i]) < 45 ? a[i] : null),
-    verifiedCorrections: s.verifiedCorrections === true,
+    verifiedCorrections: a.some(v => isNum(v) && Math.abs(v) < 45),
     boostApproximate: s.boostApproximate===true,
     ignitionAngles: Array.isArray(s.ignitionAngles)?s.ignitionAngles.map(x=>isNum(x)&&Math.abs(x)<=64?x:null):[],
     knockDetected: s.knockDetected===0||s.knockDetected===1?s.knockDetected:null,

@@ -1,26 +1,37 @@
 'use strict';
 
-const zlib = require('zlib');
 const face = require('./e30_face');
-const record = require('./kit/record');
+const { Recorder } = require('./kit/record');
 const { Canvas } = require('./kit/canvas');
-const IMAGE_ID = 7730;
-const REFERENCE_W = 1920;
-const REFERENCE_H = 720;
 const colour = {
     needle: '#f56c2f', needleHi: '#ff9c59', hub: '#1e1e21', white: '#eee8d8', amber: '#ffb674'
 };
 const number = n => typeof n === 'number' && isFinite(n);
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
-let image;
+let recording = null;
+let widgetFace = null;
 
-function background() {
-    if (!image) {
-        image = zlib.inflateSync(Buffer.from(face.deflate, 'base64'));
-        if (image.length !== face.width * face.height * 4) throw new Error('Invalid E30 panel artwork');
-        record.setImage(IMAGE_ID, face.width, face.height, image);
+function drawFace(canvas, viewport) {
+    if (canvas.recording && typeof canvas.append === 'function') {
+        const key = [viewport.x,viewport.y,viewport.w,viewport.h,canvas.textScale].join(':');
+        if (!recording || recording.key !== key) {
+            const commands = new Recorder(canvas.w, canvas.h, { textScale: canvas.textScale });
+            face.paint(commands, viewport);
+            recording = { key, commands };
+        }
+        // Submit native commands, including glyph atlases. No pixel texture is needed.
+        canvas.append(recording.commands);
+    } else if (canvas.d && viewport.x === 0 && viewport.y === 0 &&
+        viewport.w === canvas.w && viewport.h === canvas.h) {
+        if (!widgetFace || widgetFace.w !== canvas.w || widgetFace.h !== canvas.h) {
+            widgetFace = new Canvas(canvas.w, canvas.h);
+            widgetFace.clear('#08090a');
+            face.paint(widgetFace, viewport);
+        }
+        canvas.d.set(widgetFace.d);
+    } else {
+        face.paint(canvas, viewport);
     }
-    return image;
 }
 
 function value(source, key, maximumAge) {
@@ -66,66 +77,49 @@ function demo(ms) {
     };
 }
 
-const fromAngle = (cx, cy, length, angle) => {
-    const radians = angle * Math.PI / 180;
-    return [cx + length * Math.cos(radians), cy + length * Math.sin(radians)];
-};
-
 function draw(canvas, data, viewport, sweep) {
-    const pixels = background();
-    const { x, y, w, h } = viewport;
-    const scale = w / REFERENCE_W;
-    const xy = point => [x + point[0] * scale, y + point[1] * scale];
-    if (typeof canvas.image === 'function') canvas.image(IMAGE_ID, x, y, w, h);
-    else canvas.drawImage(pixels, face.width, face.height, x, y, w, h);
+    drawFace(canvas, viewport);
+    const g = face.geometry(viewport);
+    const scale = g.scale;
+    const { ORIGINS, SCALES, polar, angleAt } = face;
+    const line = (p, q, col, width) => canvas.line(p[0], p[1], q[0], q[1], width * scale, col);
+    const circle = (p, radius, col) => canvas.circle(p[0], p[1], radius * scale, col);
+    const text = (str, p, size, col, font) =>
+        canvas.text(str, p[0], p[1], size * scale, col, { align: 'center', font, literal: true });
 
-    const line = (p, q, col, width) => {
-        const a = xy(p), b = xy(q);
-        canvas.line(a[0], a[1], b[0], b[1], width * scale, col);
-    };
-    const circle = (cx, cy, radius, col) => {
-        const p = xy([cx,cy]);
-        canvas.circle(p[0], p[1], radius * scale, col);
-    };
-    const text = (s, cx, cy, size, col, font) => {
-        const p = xy([cx,cy]);
-        canvas.text(s, p[0], p[1], size * scale, col, { align: 'center', font: font || 'label' });
-    };
-    const needle = (cx, cy, angle, length, width, hub) => {
-        if (!number(angle)) return;
-        const tip = fromAngle(cx, cy, length, angle);
-        const tail = fromAngle(cx, cy, -hub * 1.4, angle);
-        const inner = fromAngle(cx, cy, hub * 1.1, angle);
-        const left = fromAngle(inner[0], inner[1], width / 2, angle - 90);
-        const right = fromAngle(inner[0], inner[1], width / 2, angle + 90);
-        canvas.fill([tail, left, tip, right].map(xy), colour.needle);
-        line(left, tip, colour.needleHi, 1.4);
-        circle(cx, cy, hub + 0.8, '#09090a');
-        circle(cx, cy, hub - 2.3, colour.hub);
-    };
-    const angle = (n, min, max, zero, travel) => number(n) ?
-        zero + travel * clamp((n - min) / (max - min), 0, 1) : null;
-    const roadSpeed = sweep === null ? data.speed : sweep * 320;
-    const engineSpeed = sweep === null ? data.rpm : sweep * 8000;
-    needle(706, 349, angle(roadSpeed, 0, 320, 138, 264), 207, 8.4, 16);
-    needle(1214, 349, angle(engineSpeed, 0, 8000, 144, 250), 209, 8.4, 16);
-    needle(290, 477, angle(data.fuel, 0, 55, 205, 131), 96, 5.8, 10);
-    needle(1630, 477, angle(data.coolant, 35, 125, 205, 131), 96, 5.8, 10);
-    if (number(data.economy)) {
-        const theta = angle(data.economy, 0, 30, 134, -88);
-        line(fromAngle(1214,349,154,theta),fromAngle(1214,349,204,theta),colour.needle,3);
+    function needle(origin, value, dialScale, length, width, hub) {
+        if (!number(value)) return;
+        const theta = angleAt(value, dialScale);
+        const at = g.gauge(origin);
+        const tip = polar(0, 0, length, theta);
+        const tail = polar(0, 0, -hub * 1.4, theta);
+        const inner = polar(0, 0, hub * 1.1, theta);
+        const left = polar(inner[0], inner[1], width / 2, theta - 90);
+        const right = polar(inner[0], inner[1], width / 2, theta + 90);
+        canvas.fill([tail, left, tip, right].map(p => at(...p)), colour.needle);
+        line(at(...left), at(...tip), colour.needleHi, 1.4);
+        circle(at(0,0), hub + 0.8, '#09090a');
+        circle(at(0,0), hub - 2.3, colour.hub);
     }
+    const roadSpeed = number(sweep) ? sweep * 320 : data.speed;
+    const engineSpeed = number(sweep) ? sweep * 8000 : data.rpm;
+    needle(ORIGINS.speed, roadSpeed, SCALES.speed, 207, 8.4, 16);
+    needle(ORIGINS.tach, engineSpeed, SCALES.tach, 209, 8.4, 16);
+    needle(ORIGINS.fuel, data.fuel, SCALES.fuel, 96, 5.8, 10);
+    needle(ORIGINS.coolant, data.coolant, SCALES.coolant, 96, 5.8, 10);
+    if (number(data.economy)) {
+        const theta = angleAt(data.economy, SCALES.economy);
+        const at = g.gauge(ORIGINS.tach);
+        line(at(...polar(0,0,154,theta)),at(...polar(0,0,204,theta)),colour.needle,3);
+    }
+
     const odo = number(data.odometer) ? String(Math.floor(data.odometer)).padStart(6,'0').slice(-6) : '------';
     const trip = number(data.tripKm) ? String(Math.floor(data.tripKm * 10) % 10000).padStart(4,'0') : '----';
-    for (let i=0;i<odo.length;i++) text(odo[i],643.8+i*25,299,27,colour.white,'num');
-    for (let i=0;i<trip.length;i++) text(trip[i],668.8+i*25,436,27,i===3?'#332b22':colour.white,'num');
-    text(data.gear || '-',960,558,29,colour.amber,'bold');
-    if (data.highBeam) {
-        const blue = '#a3d9ff';
-        canvas.fill([xy([957,229]),xy([965,229]),xy([974,233]),xy([976,239]),
-            xy([974,245]),xy([965,249]),xy([957,249])],blue);
-        for (const dy of [-6,0,6]) line([942,239+dy],[952,239+dy],blue,1.6);
-    }
+    const speedDial = g.gauge(ORIGINS.speed);
+    for (let i=0;i<odo.length;i++) text(odo[i],speedDial(-62.5+i*25,-50),27,colour.white,'num');
+    for (let i=0;i<trip.length;i++) text(trip[i],speedDial(-37.5+i*25,87),27,i===3?'#332b22':colour.white,'num');
+    text(data.gear || '-',g.point([960,558]),29,colour.amber,'bold');
+    if (data.highBeam) face.drawBeam(canvas,g,'#8bccff');
 }
 
 function makeWidgetCanvas() {

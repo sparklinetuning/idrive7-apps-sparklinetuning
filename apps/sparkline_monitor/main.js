@@ -2,14 +2,15 @@
 // SparkLine Performance - native MGU drawing and read-only telemetry.
 const fs=require('fs'),path=require('path'),mgu=require('./kit/mgu'),L=require('./logic'),Bridge=require('./engine_bridge').Bridge,brand=require('./brand');
 const E30 = require('./e30');
+const Screens = require('./screen_layout');
 const { ClusterWidget } = require('./cluster_widget');
-const W=1600,H=520;
+const W=1600;
 const C={bg:'#080c10',panel:'#0c151c',edge:'#53616a',white:'#f5f7f9',muted:'#bac4cb',dim:'#86949e',cyan:'#36d8f2',blue:'#22a3c4',red:'#ff304b',green:'#53dca3',track:'#293239',amber:'#ffc76a',silver:'#c6ccd1'};
 const P=['Dashboard','Fuel & Turbo','Logs','Settings','E30 Cluster'];
 const E30_PAGE = 4;
 const RENDER_TABS = P.map((name, i) => i === 3 ? 'Quick setup' : name);
 const valid=L.isNum,clamp=L.clamp;
-const f=(v,d=0)=>valid(v)?v.toFixed(d):'--';
+const f=(v,d=0)=>valid(v)?v.toFixed(d).replace(/^-0(\.0+)?$/,'0$1'):'--';
 const fmtTemp=v=>valid(v)?f(v)+'°C':'--';
 const psi=14.5037738;
 function text(c,s,x,y,z=20,col=C.white,font='label',align='left'){c.text(String(s),x,y,z,col,{font,align});}
@@ -36,15 +37,16 @@ function metric(c,x,y,w,h,label,val,unit,raw,max,col=C.cyan){
  text(c,val,x+16,y+65,42,C.white,'num');text(c,unit,x+w-16,y+65,17,col,'label','right');
  if(max)meter(c,x+16,y+h-14,w-32,raw,max,col);
 }
-function header(c,page,demo,select){
+function header(layout,page,demo,select){
+ const { canvas:c, frame, mapX, mapWidth, id8 } = layout;
  c.clear(C.bg);
  // Deliberately restrained texture in the exposed margin; all native geometry.
  for(let x=25;x<1535;x+=18)line(c,x,452,x+7,445,'#11191e',.8);
  c.fillRect(0,0,W,82,C.bg);
  // Center the existing chrome wordmark in its own header slot; no added badge stripes.
- if(!brand.draw(c,'logo',25,38,294,45))text(c,'SPARKLINE',172,66,29,C.white,'bold','center');
+ if(!brand.draw(frame,'logo',mapX(25),38,mapWidth(294),45))text(c,'SPARKLINE',172,66,29,C.white,'bold','center');
  if (c.chrome) c.chrome.tabs = { tabs: RENDER_TABS, sel: page, badges: [] };
- for(let i=0;i<P.length;i++){
+ for(let i=0;i<P.length && !(id8 && c.chrome);i++){
   const x=334+i*174,w=168,y=46,h=32,on=page===i;
   if(on){c.roundRect(x,y,w,h,7,'#30151c');if(c.card)c.card(x,y,w,h,7,[[0,'#321921'],[1,'#120f13']]);line(c,x+15,y+h-1,x+w-15,y+h-1,C.red,2.5);}
   icon(c,i,x+21,y+17,on?C.white:C.muted);text(c,P[i],x+w/2+7,y+24,15.5,on?C.white:C.muted,'bold','center');
@@ -96,34 +98,42 @@ function boostDial(c,x,y,r,v,target,peak,s,anim){
 }
 function tiny(c,x,y,label,val,col=C.white){text(c,label,x,y,16,C.muted,'bold');text(c,val,x,y+29,26,col,'num');}
 function cylinders(c,v,s,demo){
- const angles=!demo&&!v.verifiedCorrections;
- text(c,angles?'IGNITION ANGLE / CYLINDER':'IGNITION CORRECTION / CYLINDER',26,368,18,C.muted,'bold');
+ text(c,'KNOCK RETARD BY CYLINDER',26,368,18,C.muted,'bold');
  const knock = [];
- if (valid(v.knockDetected)) knock.push(v.knockDetected === 1 ? 'KNOCK DETECTED' : 'KNOCK FLAG OFF');
- if (valid(v.meanKnockRetard)) knock.push('MEAN RETARD ' + f(v.meanKnockRetard, 1) + '°');
- if (valid(v.knockAdaptation)) knock.push('ADAPT ' + f(v.knockAdaptation, 1) + '°');
- const note = demo ? 'SIMULATED' : v.verifiedCorrections ? 'CORRECTION DATA' : knock.join(' / ') || 'ANGLES ONLY / CORRECTION N/A';
- const knockAlert = v.knockDetected === 1 || (valid(v.meanKnockRetard) && Math.abs(v.meanKnockRetard) >= s.knockThreshold);
+ if (valid(v.knockDetected)) knock.push(v.knockDetected === 1 ? 'KNOCK FLAG ON' : 'KNOCK FLAG OFF');
+ if (valid(v.meanKnockRetard)) knock.push('ENGINE MEAN RETARD ' + f(v.meanKnockRetard, 1) + '°');
+ if (demo) knock.push('SIMULATED');
+ else if (!v.verifiedCorrections) knock.push('CYL RETARD N/A');
+ const note = knock.join(' / ');
+ const knockAlert = v.knockDetected === 1 ||
+     (valid(v.meanKnockRetard) && Math.abs(v.meanKnockRetard) >= s.knockThreshold);
  text(c,note,1533,368,16,demo?C.amber:knockAlert?C.red:C.dim,'bold','right');
  const n=s.cylinders,w=(1510-(n-1)*9)/n;
  for(let i=0;i<n;i++){
-  const x=25+i*(w+9),y=379,a=angles?v.ignitionAngles[i]:v.corrections[i],warn=!angles&&L.correctionStatus(a,s.knockThreshold)==='alert';
+  const x=25+i*(w+9),y=379;
+  const retard=v.verifiedCorrections ? v.corrections[i] : null;
+  const timing=v.ignitionAngles[i];
+  const warn=L.correctionStatus(retard,s.knockThreshold)==='alert';
   const blink=warn&&s.flash==='on'&&Math.floor(Date.now()/500)%2===0;
   card(c,x,y,w,69,warn?C.red:null);
   if(warn)c.roundRect(x+2,y+2,w-4,65,11,blink?'#671b2b':'#32131e');
-  if(warn)c.strokeRoundRect(x+1,y+1,w-2,67,12,2,C.red);
-  text(c,'CYL '+(i+1),x+w/2,y+22,17,warn?C.red:C.muted,'bold','center');
-  text(c,valid(a)?f(a,1)+'°':'--',x+w/2,y+57,34,warn?C.red:C.white,'num','center');
+  text(c,'CYL '+(i+1),x+w/2,y+17,15,warn?C.red:C.muted,'bold','center');
+  line(c,x+w/2,y+23,x+w/2,y+62,C.edge,0.8);
+  text(c,'RETARD',x+w*.25,y+35,13,C.muted,'label','center');
+  text(c,'ACTUAL TIMING',x+w*.75,y+35,13,C.muted,'label','center');
+  text(c,valid(retard)?f(retard,1)+'°':'--',x+w*.25,y+59,26,warn?C.red:valid(retard)?C.white:C.dim,'num','center');
+  text(c,valid(timing)?f(timing,1)+'°':'--',x+w*.75,y+59,26,valid(timing)?C.white:C.dim,'num','center');
  }
 }
-function dashboard(c,v,p,s,demo,anim){
+function dashboard(layout,v,p,s,demo,anim){
+ const { canvas:c, frame, mapX }=layout;
  const hp=L.computePowerHp(v.torqueNm,v.rpm),d=L.intakeDeltaC(v.iatC,v.ambientC);
  card(c,25,91,352,148);text(c,'ENGINE SPEED',41,117,18,C.muted,'bold');
  text(c,valid(v.rpm)?String(Math.round(v.rpm)).replace(/\B(?=(\d{3})+(?!\d))/g,','):'--',41,175,57,C.white,'num');text(c,'RPM',359,175,18,C.muted,'label','right');
  meter(c,42,193,318,v.rpm,8000,C.red);text(c,'PEAK  '+f(p.rpm)+' RPM',42,224,17,C.muted,'bold');
  card(c,25,248,352,100);text(c,'INTAKE AIR',42,273,17,C.muted,'bold');text(c,fmtTemp(v.iatC),42,322,45,valid(v.iatC)&&v.iatC>=s.iatWarningC?C.red:C.white,'num');
  text(c,'AMB  '+fmtTemp(v.ambientC),359,287,15,C.muted,'label','right');text(c,valid(d)?'DELTA  '+(d>0?'+':'')+fmtTemp(d):'DELTA  --',359,324,16,C.cyan,'bold','right');
- card(c,386,91,788,257);boostDial(c,780,230,116,v.boostActualBar,v.boostTargetBar,p.boost,s,anim);
+ card(c,386,91,788,257);boostDial(frame,mapX(780),230,116,v.boostActualBar,v.boostTargetBar,p.boost,s,anim);
  line(c,520,126,546,126,C.white,2);
  tiny(c,405,132,'TARGET',f(displayBoost(v.boostTargetBar,s),s.units==='bar'?2:1),C.white);
  line(c,543,225,569,225,C.red,2);
@@ -141,7 +151,8 @@ function turbine(c,x,y,r){
  for(let i=0;i<7;i++){const a=i*360/7;const p=polar(x,y,r-12,a),q=polar(x,y,r*.36,a+38),u=polar(x,y,r-12,a+18);c.quad([[x,y],p,u,q],i%2?'#991323':'#ef263c');}
  c.circle(x,y,6,'#c6ccd1');c.arc(x,y,r+4,r+6,-55,130,'#a82132');
 }
-function fuel(c,v,p,s,anim){
+function fuel(layout,v,p,s,anim){
+ const { canvas:c, frame, mapX, mapWidth }=layout;
  const x=25,w=347,h=91;
  const showDuty = !valid(v.wastegatePosition) && valid(v.wgdc);
  const wastegate = showDuty ? v.wgdc : v.wastegatePosition;
@@ -153,8 +164,8 @@ function fuel(c,v,p,s,anim){
  metric(c,1188,289,w,h,'LAMBDA TARGET',f(v.lambdaTarget,2),'',v.lambdaTarget,1.2,C.cyan);
  card(c,382,91,796,289);
  // The artwork is drawn directly via native rectangles, not a bitmap handle.
- turbine(c,780,181,49); // visible even if a renderer silently drops the cached art
- brand.draw(c,'turbo',694,97,172,168);
+ turbine(frame,mapX(780),181,49); // visible even if a renderer silently drops the cached art
+ brand.draw(frame,'turbo',mapX(694),97,mapWidth(172),168);
  // Keep the artwork above the label, with a clear gap even at larger font ascents.
  text(c,'BOOST',780,294,20,C.white,'bold','center');text(c,f(displayBoost(v.boostActualBar,s),s.units==='bar'?2:1),780,342,58,C.white,'num','center');text(c,s.units==='bar'?'bar':'PSI',780,367,18,C.cyan,'bold','center');
  text(c,'TURBO / ILLUSTRATION',400,119,14,C.dim,'label');
@@ -198,7 +209,7 @@ function settings(c,s,demo,actions,source){
 function sampleView(source,demo,s){
  if(demo){const t=Date.now()/1000,k=(Math.sin(t*.48)+1)/2;
   const boostActualBar=.15+k*1.48,boostTargetBar=.30+k*1.33;
-  return L.normalize({rpm:Math.round(2200+k*4000),torqueNm:Math.round(180+k*530),boostActualBar,boostTargetBar,boostDeltaBar:boostActualBar-boostTargetBar,verifiedCorrections:true,corrections:Array.from({length:s.cylinders},(_,i)=>i===2&&k>.76?-3.7:-.2-(i%3)*.15),iatC:31+k*14,ambientC:25,verifiedIat:true,verifiedAmbient:true,wastegatePosition:45+k*31,coolantC:90,oilC:105,hpfpActualPsi:2400+k*1350,hpfpTargetPsi:2650+k*1200,lpfpPsi:73,lambdaActual:1-k*.12,lambdaTarget:1-k*.13});}
+  return L.normalize({rpm:Math.round(2200+k*4000),torqueNm:Math.round(180+k*530),boostActualBar,boostTargetBar,boostDeltaBar:boostActualBar-boostTargetBar,verifiedCorrections:true,ignitionAngles:Array.from({length:s.cylinders},(_,i)=>9+i*.3+k*4),corrections:Array.from({length:s.cylinders},(_,i)=>i===2&&k>.76?-3.7:-.2-(i%3)*.15),iatC:31+k*14,ambientC:25,verifiedIat:true,verifiedAmbient:true,wastegatePosition:45+k*31,coolantC:90,oilC:105,hpfpActualPsi:2400+k*1350,hpfpTargetPsi:2650+k*1200,lpfpPsi:73,lambdaActual:1-k*.12,lambdaTarget:1-k*.13});}
  return L.normalize(source);
 }
 function emptyPeaks(){return {rpm:null,boost:null,target:null,hp:null,torque:null,iat:null};}
@@ -221,17 +232,21 @@ function csvCell(value) {
 }
 
 function renderE30(ctx, data, state) {
- const c = ctx.canvas(1600, 600);
+ const layout = Screens.open(ctx);
+ const { frame, canvas:c, bounds } = layout;
  c.clear('#08090a');
  if (c.chrome) c.chrome.tabs = { tabs: RENDER_TABS, sel: E30_PAGE, badges: [] };
- E30.draw(c, data, { x: 96, y: 15, w: 1408, h: 528 }, state.sweep);
- button(c,32,550,206,38,'Dashboard',false,state.dashboard,'e30-back');
- button(c,1134,550,217,38,'Reset trip',false,state.resetTrip,'e30-trip-reset');
- button(c,1362,550,206,38,state.demo ? 'Preview only' : state.cluster ? 'Driver display off' : 'Driver display on',state.cluster,state.toggle,'e30-toggle');
+ const h = 422;
+ const w = Math.min(bounds.width - 32, h * (layout.id8 ? 3.55 : 8/3));
+ // The kit lays out a 520px logical page. Keep the face and its actions in that page.
+ E30.draw(frame, data, { x: bounds.left + (bounds.width - w)/2, y: 41, w, h }, state.sweep);
+ button(c,25,472,206,39,'Dashboard',false,state.dashboard,'e30-back');
+ button(c,1080,472,217,39,'Reset trip',false,state.resetTrip,'e30-trip-reset');
+ button(c,1306,472,229,39,state.demo ? 'Preview only' : state.cluster ? 'Driver display off' : 'Driver display on',state.cluster,state.toggle,'e30-toggle');
  const status = state.demo ? 'DEMO / SIMULATED' : state.sweep !== null ? 'STARTUP SWEEP' :
      !data.available ? 'WAITING FOR ROAD SPEED AND RPM' : state.message;
- text(c,status,676,575,18,state.demo?C.amber:C.muted,'label','center');
- return c;
+ text(c,status,656,499,18,state.demo?C.amber:C.muted,'label','center');
+ return frame;
 }
 
 const options={units:['psi','bar'],power:['hp','kw'],torque:['nm','lbft'],knockThreshold:[1,1.5,2,2.5,3,4,5,6],iatWarningC:[40,45,50,55,60,65,70,75],flash:['on','off'],cylinders:['4','6','8'],demo:['off','on'],logHz:[1,2,5],diagnostics:['off','on']};
@@ -301,6 +316,7 @@ mgu.run({async start(ctx){
  const actions={toggle,reset,clear:()=>{series=[];},cycle:k=>{const a=options[k];if(!a||typeof ctx.settings.set!=='function')return;const old=ctx.settings.get(k),i=a.findIndex(x=>String(x)===String(old));ctx.settings.set(k,a[(i+1)%a.length],'user');}};
  ctx.ui.onClick('BTN_PAGE',()=>select(page+1));ctx.ui.onClick('BTN_PREV',()=>select(page-1));ctx.ui.onClick('BTN_ACTION',()=>page===E30_PAGE?toggleCluster():page===2?toggle():reset());
  if (typeof ctx.onTab === 'function') ctx.onTab(index => { if (index < P.length) select(index); });
+ if (ctx.ui.id8 && typeof ctx.hideButton === 'function') ctx.hideButton('BTN_ACTION');
  ctx.loop('MAIN',8,()=>{
   mainVisible = true;
   const s=readSettings(),demo=ctx.settings.get('demo')==='on',now=Date.now();
@@ -341,13 +357,13 @@ mgu.run({async start(ctx){
    });
    return ctx.ui.image('MAIN_GFX',c);
   }
-  const c=ctx.canvas(W,H);
-  header(c,page,demo,select);
-  if(page===0)dashboard(c,v,peaks,s,demo,anim);
-  if(page===1)fuel(c,v,peaks,s,anim);
+  const layout=Screens.open(ctx), c=layout.canvas;
+  header(layout,page,demo,select);
+  if(page===0)dashboard(layout,v,peaks,s,demo,anim);
+  if(page===1)fuel(layout,v,peaks,s,anim);
   if(page===2)logs(c,series,v,peaks,s,state,actions);
   if(page===3)settings(c,s,demo,actions,source);
   footer(c,page,demo,actions,version,ctx.ui.id8?'ID8':'ID7');
-  return ctx.ui.image('MAIN_GFX',c);
+  return ctx.ui.image('MAIN_GFX',layout.frame);
  });
 }});
