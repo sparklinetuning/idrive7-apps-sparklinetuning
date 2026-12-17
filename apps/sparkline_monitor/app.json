@@ -2,7 +2,7 @@
   "id": "sparkline_monitor",
   "title": "SparkLine Performance",
   "description": "Read-only SparkLine performance monitor for iDrive 7 and 8, with an E30 dashboard and driver-display widget",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "vendor": "SparkLine",
   "loggingId": "OSL1",
   "mguHmi": [
@@ -247,6 +247,16 @@
           "on",
           "On"
         ]
+      ]
+    },
+    {
+      "key": "e30DriverSize",
+      "label": "E30 driver display size",
+      "type": "choice",
+      "default": "wide",
+      "options": [
+        ["wide", "Wide"],
+        ["compact", "Compact"]
       ]
     }
   ]

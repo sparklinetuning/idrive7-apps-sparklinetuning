@@ -1,15 +1,15 @@
-# SparkLine Performance 1.0.2
+# SparkLine Performance 1.0.3
 
 SparkLine Performance opens from the car's app menu on iDrive 7 and iDrive 8. **E30 Cluster** shows the classic gauge layout on the centre display. The driver-display option sends a smaller live E30 view to the cluster's centre area.
 
-## E30 night lighting
+## E30 face
 
-The E30 face has amber numerals, illuminated orange needles, recessed dark gauge rings and a warm edge around the housing. The four analogue dials, trip and odometer, economy scale and lamp strip use the same native drawing commands on the centre display. The driver widget renders the same face inside the area shared by the normal and M layouts.
+The reference face uses silver rings, ivory scales, orange needles, mechanical-style odometer and trip digits, and a slim lamp strip. The centre display draws the gauges on black. The driver widget composites the gauges with straight alpha so the display shows through around the dials and between them.
 
 ## Update from GitHub
 
 1. Merge this folder at `apps/sparkline_monitor/` on the `main` branch of the SparkLine repository. The app ID is `sparkline_monitor`, so the Store offers it as an update.
-2. In MGU Store, set the SparkLine source to follow **main**. Select **Settings → Check now**, then **SparkLine Performance 1.0.2 → Update** or **Install**.
+2. In MGU Store, set the SparkLine source to follow **main**. Select **Settings → Check now**, then **SparkLine Performance 1.0.3 → Update** or **Install**.
 3. The update declares **Cluster renderer 0.9.8 or newer** as a dependency. It comes from the `robertnisipeanu/idrive-apps` source. If the Store cannot find the dependency, check that this source is listed in **Sources**.
 4. On iDrive 8, select **Settings → Restart head unit** after installation finishes. Open **SparkLine Performance** from the car's apps.
 
@@ -19,7 +19,7 @@ The Store builds the app with the SDK on the head unit. [SparkLine GitHub source
 
 Open **E30 Cluster** in SparkLine and choose **Driver display on**. Where the **Page action** button appears, it also toggles the widget while the E30 page is open.
 
-- **iDrive 8.** Use the steering-wheel display controls to select **Cluster renderer** in the driver-display widget menu when SparkLine prompts you. The full-size E30 layout opens on the centre screen. The driver display shows the smaller widget between the BMW gauges.
+- **iDrive 8.** Select **Cluster renderer** in the driver-display widget menu with the steering-wheel controls. **Size · Wide** uses the renderer's documented 1140 × 480 placement on the standard 2240 × 896 canvas. Use **Size · Compact** on the E30 page if a BMW layout clips the outer dials. The driver display keeps the BMW gauges and applies its own widget bounds. The centre screen shows the E30 face as its main view.
 - **iDrive 7.** The same control uses the centre Map view where the installed renderer offers it.
 - Choose **Driver display off** to release the widget. It also hides when speed or RPM goes stale. Demo readings stay on the centre display.
 
@@ -48,6 +48,6 @@ The session trip counts distance while SparkLine receives road speed. Instantane
 
 ## Build verification
 
-Offline verification covers both HMI layouts, the Store's dependency metadata, the centre-screen drawing commands, and driver-widget connection, retries, selection and stale-data handling. Installation and display on the target G80 are pending.
+Offline verification covers both HMI layouts, the Store's dependency metadata, the centre-screen drawing commands, and driver-widget transparency, sizing, connection and stale-data handling. The previous release was seen running on the G80. On-car verification of this release is pending.
 
 GitHub and diagnostic references [Cluster renderer JavaScript gauge example](https://github.com/robertnisipeanu/idrive-apps/blob/main/native/cluster-render/js/example_gauges.js) · [Bimmer Lab Cluster Themes](https://github.com/bimmer-lab/apps/tree/main/apps/cluster_themes) · [iDrive 8 Car Data](https://github.com/IterioDev/car-apps/tree/main/apps/iteriodev_cardash) · [Live Data](https://github.com/cauliflowermossgrape/idrive7-apps/tree/main/apps/live_data) · [M Vitals](https://github.com/cauliflowermossgrape/idrive7-apps/tree/main/apps/car_vitals) · [DME8FF_R catalogue](https://emdzej.github.io/ediabasx-docs-sgbd/sgbd/dme8ff_r/)

@@ -11,8 +11,8 @@ const MONITOR_BUTTON = {
  off: { fill: '#121f2a', stops: [[0,'#1b2d3a'],[1,'#0d161e']], edge: '#405563', ink: C.muted }
 };
 const E30_BUTTON = {
- on: { fill: '#2c170c', stops: [[0,'#392113'],[1,'#181009']], edge: '#a46034', ink: '#ffd09b' },
- off: { fill: '#100b08', stops: [[0,'#1b120e'],[1,'#0d0907']], edge: '#573925', ink: '#e8b58a' }
+ on: { fill: '#211a14', stops: [[0,'#2a1f17'],[1,'#130e0a']], edge: '#86603e', ink: '#e4ba91' },
+ off: { fill: '#101011', stops: [[0,'#181819'],[1,'#0c0c0d']], edge: '#3e4041', ink: '#d7d7d2' }
 };
 const P=['Dashboard','Fuel & Turbo','Logs','Settings','E30 Cluster'];
 const E30_PAGE = 4;
@@ -243,23 +243,26 @@ function csvCell(value) {
 function renderE30(ctx, data, state) {
  const layout = Screens.open(ctx);
  const { frame, canvas:c, bounds } = layout;
- c.clear('#080605');
+ c.clear('#000000');
  if (c.chrome) c.chrome.tabs = { tabs: RENDER_TABS, sel: E30_PAGE, badges: [] };
  const h = 428;
- const w = Math.min(bounds.width - 32, h * (layout.id8 ? 3.42 : 8/3));
  // The kit lays out a 520px logical page. Keep the face and its actions in that page.
- E30.draw(frame, data, { x: bounds.left + (bounds.width - w)/2, y: 38, w, h }, state.sweep);
+ E30.draw(frame, data, { x: bounds.left + 16, y: 38, w: bounds.width - 32, h }, state.sweep);
  button(c,25,472,206,39,'Dashboard',false,state.dashboard,'e30-back',E30_BUTTON);
+ if (layout.id8) {
+  const sizeLabel = state.size === 'compact' ? 'Size · Compact' : 'Size · Wide';
+  button(c,244,472,209,39,sizeLabel,false,state.resize,'e30-size',E30_BUTTON);
+ }
  button(c,1080,472,217,39,'Reset trip',false,state.resetTrip,'e30-trip-reset',E30_BUTTON);
  button(c,1306,472,229,39,state.demo ? 'Preview only' : state.cluster ? 'Driver display off' : 'Driver display on',
      state.cluster,state.demo ? null : state.toggle,'e30-toggle',E30_BUTTON);
  const status = state.demo ? 'DEMO / SIMULATED' : state.sweep !== null ? 'STARTUP SWEEP' :
      !data.available && state.message === 'Driver display off' ? 'Waiting for road speed and RPM' : state.message;
- text(c,status,656,499,18,'#d39d71','label','center');
+ text(c,status,761,499,18,'#c2c2bd','label','center');
  return frame;
 }
 
-const options={units:['psi','bar'],power:['hp','kw'],torque:['nm','lbft'],knockThreshold:[1,1.5,2,2.5,3,4,5,6],iatWarningC:[40,45,50,55,60,65,70,75],flash:['on','off'],cylinders:['4','6','8'],demo:['off','on'],logHz:[1,2,5],diagnostics:['off','on']};
+const options={units:['psi','bar'],power:['hp','kw'],torque:['nm','lbft'],knockThreshold:[1,1.5,2,2.5,3,4,5,6],iatWarningC:[40,45,50,55,60,65,70,75],flash:['on','off'],cylinders:['4','6','8'],demo:['off','on'],logHz:[1,2,5],diagnostics:['off','on'],e30DriverSize:['wide','compact']};
 mgu.run({async start(ctx){
  const bridge = new Bridge(ctx);
  const cluster = new ClusterWidget(ctx.spec && ctx.spec.id || 'sparkline_monitor', null, ctx.log);
@@ -280,6 +283,7 @@ mgu.run({async start(ctx){
  function toggleCluster() {
   if (paused || isDemo()) return;
   if (cluster.enabled) { stopCluster(); return; }
+  cluster.setSize(ctx.settings.get('e30DriverSize'));
   cluster.start();
   widgetTimer = setInterval(() => {
    if (!cluster.enabled) {
@@ -299,7 +303,10 @@ mgu.run({async start(ctx){
    cluster.tick(E30.live(src, trip.km));
   }, 200);
  }
- if (typeof ctx.settings.onChange === 'function') ctx.settings.onChange(() => { if (isDemo() && cluster.enabled) stopCluster(); });
+ if (typeof ctx.settings.onChange === 'function') ctx.settings.onChange(() => {
+  if (isDemo() && cluster.enabled) stopCluster();
+  cluster.setSize(ctx.settings.get('e30DriverSize'));
+ });
  if (typeof ctx.ui.onVisible === 'function') ctx.ui.onVisible((screen, visible) => {
   if (screen !== 'MAIN') return;
   mainVisible = visible;
@@ -363,6 +370,7 @@ mgu.run({async start(ctx){
        (demo || motion.speed === 0 && motion.gear === 'P') ? Math.sin(Math.PI * duration / 1050) : null;
    const c = renderE30(ctx,motion,{
     demo, sweep, cluster:cluster.enabled, message:cluster.message,
+    size:ctx.settings.get('e30DriverSize'), resize:()=>actions.cycle('e30DriverSize'),
     dashboard:()=>select(0), resetTrip:()=>trip.reset(), toggle:toggleCluster
    });
    return ctx.ui.image('MAIN_GFX',c);

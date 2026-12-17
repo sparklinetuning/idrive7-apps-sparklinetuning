@@ -3,15 +3,24 @@
 const { ClusterRender } = require('./cluster_render_client');
 const e30 = require('./e30');
 
-function location(backend, targets) {
-    // ID8 M layouts clip the widget canvas around the stock gauges.
+function location(backend, targets, size = 'wide') {
     const name = backend === 'id8' ? 'widget' : backend === 'id7' ? 'map' : '';
     if (!name) return null;
     const match = new RegExp('(?:^|,)\\s*' + name + ':(\\d+)x(\\d+)(?:,|$)').exec(targets || '');
     if (!match) return null;
     const width = Number(match[1]), height = Number(match[2]);
     if (width < 400 || height < 180 || width > 4500 || height > 2000) return null;
-    const w = Math.floor(Math.min(backend === 'id8' ? width * 0.268 : width * 0.82, height * 1.8));
+    if (backend === 'id8') {
+        // The public renderer documents 1140 × 480 at (550, 220) on its
+        // 2240 × 896 canvas. Compact fits the narrower BMW masks.
+        const scale = Math.min(width / 2240, height / 896);
+        const compact = size === 'compact';
+        const w = Math.floor((compact ? 600 : 1140) * scale);
+        const h = Math.round(w * 480 / 1140);
+        const offset = compact ? 0 : 12 * scale;
+        return { name, x: Math.round((width - w) / 2), y: Math.round((height - h) / 2 + offset), w, h };
+    }
+    const w = Math.floor(Math.min(width * 0.82, height * 1.8));
     const h = Math.round(w * 3 / 8);
     return { name, x: Math.round((width - w) / 2), y: Math.round((height - h) / 2), w, h };
 }
@@ -58,10 +67,24 @@ class ClusterWidget {
         this.area = null;
         this.previous = null;
         this.shown = false;
+        this.size = 'wide';
         this.message = 'Driver display off';
     }
 
     get enabled() { return !!this.client; }
+
+    setSize(value) {
+        const size = value === 'compact' ? 'compact' : 'wide';
+        if (size === this.size) return;
+        this.size = size;
+        const client = this.client;
+        if (!client || !client.ready || client.backend !== 'id8') return;
+        this.area = location(client.backend, client.targets, size);
+        if (this.ref && this.area) {
+            const { x, y, w, h } = this.area;
+            client.set(this.ref, { x, y, w, h });
+        }
+    }
 
     status(message, detail) {
         if (detail && this.log && this.message !== message) this.log.warn('E30 widget: ' + detail);
@@ -74,7 +97,7 @@ class ClusterWidget {
         this.status('Connecting to Cluster renderer');
         client.on('ready', () => {
             if (client !== this.client) return;
-            this.area = location(client.backend, client.targets);
+            this.area = location(client.backend, client.targets, this.size);
             this.status(this.area ? 'Waiting for road speed and RPM' : 'Cluster renderer has no supported widget',
                 !this.area && 'Renderer targets for ' + client.backend + ': ' + client.targets);
         });
@@ -154,7 +177,7 @@ class ClusterWidget {
             this.message = 'Waiting for road speed and RPM';
             return;
         }
-        if (!this.canvas) this.canvas = e30.makeWidgetCanvas();
+        if (!this.canvas) this.canvas = e30.makeWidgetCanvas(this.area.name === 'widget');
         const { w, h } = this.canvas;
         if (!this.ref) {
             const { name, x, y, w: displayW, h: displayH } = this.area;
