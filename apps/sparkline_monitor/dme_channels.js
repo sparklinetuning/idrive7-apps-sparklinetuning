@@ -36,6 +36,9 @@ define(0x5891, 'torqueNm', 2, 0.5, 0, -1000, 2500, true);
 define(0x4a36, 'knockDetected', 1, 1, 0, 0, 1);
 define(0x554c, 'meanKnockRetard', 1, 0.375, 0, -48, 48, true);
 define(0x554a, 'knockAdaptation', 2, 0.1, 0, -45, 45, true);
+// The iDrive 8 Car Data catalogue reports millilitres per second for 5656.
+define(0x5656, 'fuelFlowLph', 2, 0.00119209 * 3.6, 0, 0, 270);
+define(0x583b, 'fuelLitres', 1, 1, 0, 0, 120);
 define(0x550d, 'ethanolPct', 1, 100 / 255, 0, 0, 100);
 IGNITION_DIDS.forEach((id, i) => define(id, 'ignition' + (i + 1), 2, 0.1, 0, -64, 64, true));
 
@@ -69,7 +72,10 @@ const jobs = [
     task('ambientC', [0x5512, 0x46], 15000, 45000, { broadcast: true }),
     task('coolantC', [0x4300, 0x05], 6000, 25000, { broadcast: true }),
     task('oilC', [0x4402, 0x5c], 6000, 25000, { broadcast: true }),
-    task('rpm', [0x4807, 0x0c], 1500, 8000, { broadcast: true }),
+    task('speedKph', [0x0d], 1050, 2600, { broadcast: true, fast: true }),
+    task('fuelLitres', [0x583b], 8000, 35000, { broadcast: true }),
+    task('fuelFlowLph', [0x5656, 0x5e], 1800, 7000),
+    task('rpm', [0x4807, 0x0c], 1150, 5500, { broadcast: true, fast: true }),
     task('torqueNm', [0x5891], 2000, 10000, { broadcast: true }),
     task('ethanolPct', [0x550d, 0x52], 10000, 45000),
     ...IGNITION_DIDS.slice(0, 4).map((id, i) => task('ignition' + (i + 5), [id], 1200, 7000, {
@@ -87,7 +93,7 @@ function decodeBMW(id, b) {
     const raw = def.n === 1 ? b[0] : u16(b, 0);
     const full = Math.pow(256, def.n);
     // The full-scale 4AB0 value can be clipped; try the OBD boost target then.
-    if (id === 0x4ab0 && raw === full - 1) return null;
+    if ((id === 0x4ab0 || id === 0x5656) && raw === full - 1) return null;
     if ((id === 0x580f || id === 0x581e) && raw === 255) return null;
     const numeric = def.signed && raw >= full / 2 ? raw - full : raw;
     const value = range(numeric * def.factor + def.offset, def.min, def.max);
@@ -112,6 +118,9 @@ function decode(id, b) {
     switch (id) {
     case 0x05: return b.length === 1 ? { coolantC: range(b[0] - 40, -40, 160) } : null;
     case 0x5c: return b.length === 1 ? { oilC: range(b[0] - 40, -40, 170) } : null;
+    case 0x0d: return b.length === 1 ? { speedKph: b[0] } : null;
+    case 0x5e: return b.length === 2 && u16(b, 0) !== 65535
+        ? { fuelFlowLph: range(u16(b, 0) * 0.05, 0, 400) } : null;
     case 0x0c: return b.length === 2 ? { rpm: range(u16(b, 0) / 4, 0, 12000) } : null;
     case 0x52: return b.length === 1 ? { ethanolPct: b[0] * 100 / 255 } : null;
     case 0x77: return b.length === 5 && supported(0) ? { iatC: range(b[1] - 40, -40, 150) } : null;

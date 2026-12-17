@@ -1,9 +1,13 @@
 'use strict';
 // SparkLine Performance - native MGU drawing and read-only telemetry.
 const fs=require('fs'),path=require('path'),mgu=require('./kit/mgu'),L=require('./logic'),Bridge=require('./engine_bridge').Bridge,brand=require('./brand');
+const E30 = require('./e30');
+const { ClusterWidget } = require('./cluster_widget');
 const W=1600,H=520;
 const C={bg:'#080c10',panel:'#0c151c',edge:'#53616a',white:'#f5f7f9',muted:'#bac4cb',dim:'#86949e',cyan:'#36d8f2',blue:'#22a3c4',red:'#ff304b',green:'#53dca3',track:'#293239',amber:'#ffc76a',silver:'#c6ccd1'};
-const P=['Dashboard','Fuel & Turbo','Logs','Settings'];
+const P=['Dashboard','Fuel & Turbo','Logs','Settings','E30 Cluster'];
+const E30_PAGE = 4;
+const RENDER_TABS = P.map((name, i) => i === 3 ? 'Quick setup' : name);
 const valid=L.isNum,clamp=L.clamp;
 const f=(v,d=0)=>valid(v)?v.toFixed(d):'--';
 const fmtTemp=v=>valid(v)?f(v)+'°C':'--';
@@ -39,10 +43,11 @@ function header(c,page,demo,select){
  c.fillRect(0,0,W,82,C.bg);
  // Center the existing chrome wordmark in its own header slot; no added badge stripes.
  if(!brand.draw(c,'logo',25,38,294,45))text(c,'SPARKLINE',172,66,29,C.white,'bold','center');
- for(let i=0;i<4;i++){
-  const x=334+i*215,w=207,y=46,h=32,on=page===i;
+ if (c.chrome) c.chrome.tabs = { tabs: RENDER_TABS, sel: page, badges: [] };
+ for(let i=0;i<P.length;i++){
+  const x=334+i*174,w=168,y=46,h=32,on=page===i;
   if(on){c.roundRect(x,y,w,h,7,'#30151c');if(c.card)c.card(x,y,w,h,7,[[0,'#321921'],[1,'#120f13']]);line(c,x+15,y+h-1,x+w-15,y+h-1,C.red,2.5);}
-  icon(c,i,x+24,y+17,on?C.white:C.muted);text(c,P[i],x+w/2+12,y+24,18,on?C.white:C.muted,'bold','center');
+  icon(c,i,x+21,y+17,on?C.white:C.muted);text(c,P[i],x+w/2+7,y+24,15.5,on?C.white:C.muted,'bold','center');
   if(c.target)c.target(x,y,w,h,()=>select(i),'nav-'+i);
  }
  c.roundRect(1211,47,324,29,8,demo?'#302414':'#132026');c.circle(1227,61,4,demo?C.amber:C.silver);
@@ -55,14 +60,14 @@ function icon(c,i,x,y,col){
  if(i===2){line(c,x-12,y+10,x-12,y-10,col,2);line(c,x-12,y+10,x+13,y+10,col,2);line(c,x-9,y+4,x-2,y-3,col,2);line(c,x-2,y-3,x+4,y+1,col,2);line(c,x+4,y+1,x+12,y-9,col,2);}
  if(i===3){c.arc(x,y,8,11,0,360,col);for(let j=0;j<8;j++){const a=j*Math.PI/4;line(c,x+Math.sin(a)*10,y-Math.cos(a)*10,x+Math.sin(a)*14,y-Math.cos(a)*14,col,2.5);}}
 }
-function footer(c,page,demo,actions,version){
+function footer(c,page,demo,actions,version,platform){
  line(c,25,459,1535,459,'#3b464d');
  // A thin, restrained red highlight echoes the approved icon.
  line(c,25,459,175,459,C.red,2);
  text(c,'SPARKLINE  /  PERFORMANCE MONITOR',26,491,17,C.muted,'bold');
  text(c,demo?'SIMULATED DATA  /  NO VEHICLE CONNECTION':'READ ONLY  /  LIVE TELEMETRY',800,491,16,demo?C.amber:C.dim,'label','center');
  if(page===0||page===1)button(c,1280,468,255,35,'Reset peaks',false,actions.reset,'footer-reset');
- else text(c,version?'V'+version+'  /  ID7':'ID7',1533,491,17,C.silver,'bold','right');
+ else text(c,version?'V'+version+'  /  '+platform:platform,1533,491,17,C.silver,'bold','right');
 }
 function polar(x,y,r,a){a*=Math.PI/180;return [x+Math.sin(a)*r,y-Math.cos(a)*r];}
 function radialLine(c,x,y,r0,r1,a,col,w){const p=polar(x,y,r0,a),q=polar(x,y,r1,a);line(c,p[0],p[1],q[0],q[1],col,w);}
@@ -186,8 +191,8 @@ function settings(c,s,demo,actions,source){
  group(25,91,748,161,'UNITS & DISPLAY');row(38,130,722,'Boost units',s.units==='bar'?'bar':'PSI','units');row(38,168,722,'Power',s.power==='kw'?'kW':'HP','power');row(38,206,722,'Torque',s.torque==='lbft'?'lb-ft':'Nm','torque');
  group(783,91,752,161,'ALERTS');row(796,130,726,'Retard alert',s.knockThreshold+'°','knockThreshold');row(796,168,726,'IAT display threshold',s.iatWarningC+'°C','iatWarningC');row(796,206,726,'Red pulse on alert',s.flash==='on'?'ON':'OFF','flash');
  group(25,262,748,142,'VEHICLE & DEMO');row(38,301,722,'Cylinder layout',s.cylinders+' CYL','cylinders');row(38,339,722,'Demo data',demo?'ON':'OFF','demo');text(c,source.dmeIndex?'DME '+source.dmeIndex+(source.twinDme?' / TWIN DME':' / SINGLE DME'):'Manual cylinder selection / BMW family candidates',40,392,16,C.dim);
- group(783,262,752,142,'LOGGING & INTEGRATION');row(796,301,726,'CSV row rate',s.logHz+' Hz','logHz');row(796,339,726,'DME read-only polling',s.diagnostics==='on'?'ON':'OFF','diagnostics');text(c,demo?'DEMO / DME POLLING PAUSED':source.status+' / '+source.dmeFields+' DME fields',800,392,16,C.dim);
- text(c,source.lastProbe || 'DME polling runs while SparkLine is visible.',26,435,17,C.dim);
+ group(783,262,752,142,'LOGGING & INTEGRATION');row(796,301,726,'CSV row rate',s.logHz+' Hz','logHz');row(796,339,726,'DME read-only polling',s.diagnostics==='on'?'ON':'OFF','diagnostics');text(c,demo?'DEMO / DME POLLING PAUSED':(source.dmeLive?'DME LIVE':source.status)+' / '+source.dmeFields+' DME fields',800,392,16,C.dim);
+ text(c,source.lastProbe || 'Engine data is read while SparkLine is in use.',26,435,17,C.dim);
  button(c,1245,413,290,38,'Reset peaks',false,actions.reset,'settings-reset');
 }
 function sampleView(source,demo,s){
@@ -208,38 +213,141 @@ const dmeLogSources = {
 };
 const dmeLogColumns = ['boost_delta_bar','peak_target_bar','dme_status','dme_fields','dme_last_probe'];
 for (const name of Object.keys(dmeLogSources)) dmeLogColumns.push(name + '_source', name + '_age_ms');
+const e30LogColumns = ['speed_kph','fuel_litres','fuel_flow_lph','odometer_km','gear_display'];
+function csvCell(value) {
+ if (value == null) return '';
+ const s = String(value);
+ return /[,"\r\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+}
+
+function renderE30(ctx, data, state) {
+ const c = ctx.canvas(1600, 600);
+ c.clear('#08090a');
+ if (c.chrome) c.chrome.tabs = { tabs: RENDER_TABS, sel: E30_PAGE, badges: [] };
+ E30.draw(c, data, { x: 96, y: 15, w: 1408, h: 528 }, state.sweep);
+ button(c,32,550,206,38,'Dashboard',false,state.dashboard,'e30-back');
+ button(c,1134,550,217,38,'Reset trip',false,state.resetTrip,'e30-trip-reset');
+ button(c,1362,550,206,38,state.demo ? 'Preview only' : state.cluster ? 'Driver display off' : 'Driver display on',state.cluster,state.toggle,'e30-toggle');
+ const status = state.demo ? 'DEMO / SIMULATED' : state.sweep !== null ? 'STARTUP SWEEP' :
+     !data.available ? 'WAITING FOR ROAD SPEED AND RPM' : state.message;
+ text(c,status,676,575,18,state.demo?C.amber:C.muted,'label','center');
+ return c;
+}
+
 const options={units:['psi','bar'],power:['hp','kw'],torque:['nm','lbft'],knockThreshold:[1,1.5,2,2.5,3,4,5,6],iatWarningC:[40,45,50,55,60,65,70,75],flash:['on','off'],cylinders:['4','6','8'],demo:['off','on'],logHz:[1,2,5],diagnostics:['off','on']};
 mgu.run({async start(ctx){
- const bridge=new Bridge(ctx);bridge.watch();let page=0,peaks=emptyPeaks(),series=[],lastSample=0,mode=null,anim=0,lastFrame=0;
+ const bridge = new Bridge(ctx);
+ const cluster = new ClusterWidget(ctx.spec && ctx.spec.id || 'sparkline_monitor');
+ const trip = new E30.TripCounter();
+ bridge.watch();
+ let page=0,peaks=emptyPeaks(),series=[],nextSampleAt=0,mode=null,anim=0,lastFrame=0,lastRate=0;
+ let e30OpenedAt = 0, demoStartedAt = 0, parkedSweep = false, widgetTimer = null, mainVisible = false;
  const version=ctx.spec && ctx.spec.version;
  let paused = false;
+ let motion = null;
+ const isDemo = () => ctx.settings.get('demo') === 'on';
+ function stopCluster() {
+  if (widgetTimer) clearInterval(widgetTimer);
+  widgetTimer = null;
+  cluster.stop();
+  if (!mainVisible) bridge.setEnabled(false);
+ }
+ function toggleCluster() {
+  if (paused || isDemo()) return;
+  if (cluster.enabled) { stopCluster(); return; }
+  cluster.start();
+  widgetTimer = setInterval(() => {
+   if (!cluster.enabled) {
+    clearInterval(widgetTimer);
+    widgetTimer = null;
+    if (!mainVisible) bridge.setEnabled(false);
+    return;
+   }
+   if (paused || isDemo()) { stopCluster(); return; }
+   if (!mainVisible && cluster.area) {
+    const settings = readSettings();
+    bridge.pollVehicle(true);
+    bridge.tick(settings.diagnostics === 'on', settings.cylinders, true);
+   }
+   const src = bridge.get();
+   if (!mainVisible) trip.update(E30.value(src,'speedKph',1750),Date.now());
+   cluster.tick(E30.live(src, trip.km));
+  }, 200);
+ }
+ if (typeof ctx.settings.onChange === 'function') ctx.settings.onChange(() => { if (isDemo() && cluster.enabled) stopCluster(); });
  if (typeof ctx.ui.onVisible === 'function') ctx.ui.onVisible((screen, visible) => {
-  if (screen === 'MAIN' && !visible) bridge.setEnabled(false);
+  if (screen !== 'MAIN') return;
+  mainVisible = visible;
+  if (!visible && !cluster.enabled) bridge.setEnabled(false);
  });
  if (typeof ctx.onPanic === 'function') ctx.onPanic(on => {
   paused = on;
-  if (on) bridge.setEnabled(false);
+  if (on) { bridge.setEnabled(false); stopCluster(); }
  });
  const state={recording:false,status:'Ready / manual recording',file:'',count:0,fullPath:null};
- const select=i=>{page=(i+4)%4;};
+ const select = i => {
+  if (!Number.isInteger(i)) return;
+  const next = (i + P.length) % P.length;
+  if (next === E30_PAGE && page !== E30_PAGE) {
+   e30OpenedAt = Date.now();
+   parkedSweep = isDemo() || !!(motion && motion.speed === 0 && motion.gear === 'P');
+  }
+  page = next;
+ };
  const readSettings=()=>({diagnostics:ctx.settings.get('diagnostics')||'on',units:ctx.settings.get('units')||'psi',power:ctx.settings.get('power')||'hp',torque:ctx.settings.get('torque')||'nm',knockThreshold:Number(ctx.settings.get('knockThreshold'))||3,iatWarningC:Number(ctx.settings.get('iatWarningC'))||55,cylinders:[4,6,8].indexOf(Number(ctx.settings.get('cylinders')))>=0?Number(ctx.settings.get('cylinders')):6,flash:ctx.settings.get('flash')||'on',logHz:[1,2,5].indexOf(Number(ctx.settings.get('logHz')))>=0?Number(ctx.settings.get('logHz')):1});
  const reset=()=>{peaks=emptyPeaks();};
  const stop=()=>{state.recording=false;state.status='Stopped / '+state.count+' samples saved';};
- const toggle=()=>{if(state.recording){stop();return;}try{const demo=ctx.settings.get('demo')==='on',dir=path.join(ctx.dataDir,'logs');if(!fs.existsSync(dir))fs.mkdirSync(dir);const file='SparkLine_'+(demo?'DEMO':'LIVE')+'_'+Date.now()+'.csv';state.fullPath=path.join(dir,file);fs.writeFileSync(state.fullPath,'timestamp,mode,rpm,torque_nm,boost_bar,target_bar,iat_c,ambient_c,wastegate_a_position_pct,rail_a_actual_psi,rail_a_target_psi,fuel_pressure_psi,lambda_actual,lambda_target,c1,c2,c3,c4,c5,c6,c7,c8,coolant_c,oil_c,boost_source,rail_source,iat_source,lambda_source,boost_age_ms,rail_age_ms,iat_age_ms,lambda_age_ms,ign_angle1,ign_angle2,ign_angle3,ign_angle4,ign_angle5,ign_angle6,ign_angle7,ign_angle8,knock_detected,mean_knock_retard_deg,knock_adaptation_deg,ethanol_pct,wgdc_pct,ign_angle_sources,knock_source,mean_retard_source,adaptation_source,dme_index,'+dmeLogColumns.join(',')+'\n');state.file=file;state.count=0;state.started=Date.now();state.recording=true;state.status='Recording / 0 samples';}catch(e){state.status='Cannot start CSV';state.recording=false;}};
+ const toggle=()=>{if(state.recording){stop();return;}try{const demo=ctx.settings.get('demo')==='on',dir=path.join(ctx.dataDir,'logs');if(!fs.existsSync(dir))fs.mkdirSync(dir);const file='SparkLine_'+(demo?'DEMO':'LIVE')+'_'+Date.now()+'.csv';state.fullPath=path.join(dir,file);fs.writeFileSync(state.fullPath,'timestamp,mode,rpm,torque_nm,boost_bar,target_bar,iat_c,ambient_c,wastegate_a_position_pct,rail_a_actual_psi,rail_a_target_psi,fuel_pressure_psi,lambda_actual,lambda_target,c1,c2,c3,c4,c5,c6,c7,c8,coolant_c,oil_c,boost_source,rail_source,iat_source,lambda_source,boost_age_ms,rail_age_ms,iat_age_ms,lambda_age_ms,ign_angle1,ign_angle2,ign_angle3,ign_angle4,ign_angle5,ign_angle6,ign_angle7,ign_angle8,knock_detected,mean_knock_retard_deg,knock_adaptation_deg,ethanol_pct,wgdc_pct,ign_angle_sources,knock_source,mean_retard_source,adaptation_source,dme_index,'+dmeLogColumns.concat(e30LogColumns).join(',')+'\n');state.file=file;state.count=0;state.started=Date.now();state.recording=true;state.status='Recording / 0 samples';}catch(e){state.status='Cannot start CSV';state.recording=false;}};
  const actions={toggle,reset,clear:()=>{series=[];},cycle:k=>{const a=options[k];if(!a||typeof ctx.settings.set!=='function')return;const old=ctx.settings.get(k),i=a.findIndex(x=>String(x)===String(old));ctx.settings.set(k,a[(i+1)%a.length],'user');}};
- ctx.ui.onClick('BTN_PAGE',()=>select(page+1));ctx.ui.onClick('BTN_PREV',()=>select(page-1));ctx.ui.onClick('BTN_ACTION',()=>page===2?toggle():reset());
+ ctx.ui.onClick('BTN_PAGE',()=>select(page+1));ctx.ui.onClick('BTN_PREV',()=>select(page-1));ctx.ui.onClick('BTN_ACTION',()=>page===E30_PAGE?toggleCluster():page===2?toggle():reset());
+ if (typeof ctx.onTab === 'function') ctx.onTab(index => { if (index < P.length) select(index); });
  ctx.loop('MAIN',8,()=>{
+  mainVisible = true;
   const s=readSettings(),demo=ctx.settings.get('demo')==='on',now=Date.now();
-  if(mode!==demo){if(mode!==null&&state.recording)stop();mode=demo;reset();series=[];anim=0;lastSample=0;}
-  bridge.tick(!paused&&!demo&&s.diagnostics==='on',s.cylinders);const source=bridge.get();const v=sampleView(source,demo,s);
+  if(mode!==demo){
+   if(mode!==null&&state.recording)stop();
+   mode=demo; demoStartedAt=now; reset(); series=[]; anim=0; nextSampleAt=0;
+   if (demo && cluster.enabled) stopCluster();
+  }
+  bridge.pollVehicle(!paused && !demo);
+  bridge.tick(!paused&&!demo&&s.diagnostics==='on',s.cylinders);
+  const source=bridge.get();
+  if (!demo && !paused) trip.update(E30.value(source,'speedKph',1750),now);
+  motion = demo ? E30.demo(now - demoStartedAt) : E30.live(source, trip.km);
+  const v=sampleView(source,demo,s);
   const hp=L.computePowerHp(v.torqueNm,v.rpm);[['rpm',v.rpm],['boost',v.boostActualBar],['target',v.boostTargetBar],['hp',hp],['torque',v.torqueNm],['iat',v.iatC]].forEach(a=>{if(valid(a[1]))peaks[a[0]]=valid(peaks[a[0]])?Math.max(peaks[a[0]],a[1]):a[1];});
   const dt=lastFrame?clamp((now-lastFrame)/1000,.001,.25):.1;lastFrame=now;anim=valid(v.boostActualBar)?anim+(v.boostActualBar-anim)*(1-Math.exp(-dt*12)):0;
-  if(now-lastSample>=1000/s.logHz){lastSample=now;const corr=v.verifiedCorrections?v.corrections.filter(valid):[];series.push(Object.assign({time:now,worst:corr.length?Math.min.apply(null,corr):valid(v.meanKnockRetard)?-Math.abs(v.meanKnockRetard):null},v));if(series.length>150)series.shift();
+  if (s.logHz !== lastRate) { lastRate = s.logHz; nextSampleAt = 0; }
+  if (now >= nextSampleAt) {
+   const period = 1000 / s.logHz;
+   const scheduled = nextSampleAt || now;
+   nextSampleAt = scheduled + (Math.floor((now - scheduled) / period) + 1) * period;
+   const corr = v.verifiedCorrections ? v.corrections.filter(valid) : [];
+   series.push(Object.assign({time:now,worst:corr.length?Math.min.apply(null,corr):valid(v.meanKnockRetard)?-Math.abs(v.meanKnockRetard):null},v));
+   while (series.length && series[0].time < now - 30000) series.shift();
    if(state.recording){try{const a=[new Date(now).toISOString(),demo?'DEMO':'LIVE',v.rpm,v.torqueNm,v.boostActualBar,v.boostTargetBar,v.iatC,v.ambientC,v.wastegatePosition,v.hpfpActualPsi,v.hpfpTargetPsi,v.lpfpPsi,v.lambdaActual,v.lambdaTarget];for(let i=0;i<8;i++)a.push(v.verifiedCorrections?v.corrections[i]:null);a.push(v.coolantC,v.oilC,demo?'SIMULATED':source.sources.boostActualBar,demo?'SIMULATED':source.sources.hpfpActualPsi,demo?'SIMULATED':source.sources.iatC,demo?'SIMULATED':source.sources.lambdaActual,demo?null:source.ageMs.boostActualBar,demo?null:source.ageMs.hpfpActualPsi,demo?null:source.ageMs.iatC,demo?null:source.ageMs.lambdaActual);for(let i=0;i<8;i++)a.push(v.ignitionAngles[i]);a.push(v.knockDetected,v.meanKnockRetard,v.knockAdaptation,v.ethanolPct,v.wgdc,demo?'SIMULATED':Array.from({length:8},(_,i)=>source.sources['ignition'+(i+1)]||'').join(';'),demo?'SIMULATED':source.sources.knockDetected,source.sources.meanKnockRetard,source.sources.knockAdaptation,source.dmeIndex);
     a.push(v.boostDeltaBar,peaks.target,demo?'DEMO':source.status,demo?null:source.dmeFields,demo?null:source.lastProbe);
     for (const key of Object.values(dmeLogSources)) a.push(demo?'SIMULATED':source.sources[key],demo?null:source.ageMs[key]);
-    fs.appendFileSync(state.fullPath,a.map(x=>x==null?'':x).join(',')+'\n');state.count++;state.status='Recording / '+state.count+' samples';if(state.count>=9000||now-state.started>=1800000)stop();}catch(e){state.recording=false;state.status='CSV write failed';}}
+    a.push(motion.speed,motion.fuel,demo?null:source.fuelFlowLph,motion.odometer,motion.gear);
+    fs.appendFileSync(state.fullPath,a.map(csvCell).join(',')+'\n');state.count++;state.status='Recording / '+state.count+' samples';if(state.count>=9000||now-state.started>=1800000)stop();}catch(e){state.recording=false;state.status='CSV write failed';}}
   }
-  const c=ctx.canvas(W,H);header(c,page,demo,select);if(page===0)dashboard(c,v,peaks,s,demo,anim);if(page===1)fuel(c,v,peaks,s,anim);if(page===2)logs(c,series,v,peaks,s,state,actions);if(page===3)settings(c,s,demo,actions,source);footer(c,page,demo,actions,version);return ctx.ui.image('MAIN_GFX',c);
+  if (page === E30_PAGE) {
+   const duration = now - e30OpenedAt;
+   const sweep = parkedSweep && duration < 1050 && duration >= 0 &&
+       (demo || motion.speed === 0 && motion.gear === 'P') ? Math.sin(Math.PI * duration / 1050) : null;
+   const c = renderE30(ctx,motion,{
+    demo, sweep, cluster:cluster.enabled, message:cluster.message,
+    dashboard:()=>select(0), resetTrip:()=>trip.reset(), toggle:toggleCluster
+   });
+   return ctx.ui.image('MAIN_GFX',c);
+  }
+  const c=ctx.canvas(W,H);
+  header(c,page,demo,select);
+  if(page===0)dashboard(c,v,peaks,s,demo,anim);
+  if(page===1)fuel(c,v,peaks,s,anim);
+  if(page===2)logs(c,series,v,peaks,s,state,actions);
+  if(page===3)settings(c,s,demo,actions,source);
+  footer(c,page,demo,actions,version,ctx.ui.id8?'ID8':'ID7');
+  return ctx.ui.image('MAIN_GFX',c);
  });
 }});

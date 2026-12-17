@@ -1,26 +1,31 @@
 {
   "id": "sparkline_monitor",
   "title": "SparkLine Performance",
-  "description": "SparkLine read-only performance monitor with live BMW DME telemetry",
-  "version": "0.9.0",
+  "description": "Read-only SparkLine performance monitor for iDrive 7 and 8, with an E30 dashboard and driver-display widget",
+  "version": "1.0.0",
   "vendor": "SparkLine",
   "loggingId": "OSL1",
   "mguHmi": [
-    "ID7"
+    "ID7",
+    "ID8"
   ],
   "signals": {
     "de.bmw.infotainment.vehicle.CDS": {
+      "_optional": "Engine speed and temperature",
       "statusEngineSpeed2": "rs",
       "statusEngineTemperature": "rs"
     },
     "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "Torque and sport-display boost",
       "statusActualValueTorque2": "rs",
       "statusSwitchDriveDynamicSport2": "rs"
     },
     "de.bmw.infrastructure.EnvironmentalInformation": {
+      "_optional": "Outside temperature",
       "ExteriorTemperature": "s"
     },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "Read-only DME values",
       "_instances": "SystemFunctionsInternalTasuInst1",
       "_methods": [
         "sendTasuRequest"
@@ -32,6 +37,24 @@
     "de.bmw.infotainment.vehicle.Vehicle": {
       "_optional": "Sport display boost units",
       "statusNewCurrentUnitsStatusExt": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "Road speed and lighting status",
+      "statusCarSpeed2": "rs",
+      "statusLightStatus": "rs"
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "_optional": "Odometer and tank quantity",
+      "statusRangeTankStatus": "rs"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "_optional": "Selector position and engaged gear",
+      "statusGearboxDrive": "s",
+      "DataPowerTrain2": "s"
+    },
+    "de.bmw.infotainment.displaydata.DisplayDataServer2": {
+      "_optional": "Forward gear on iDrive 8",
+      "functionalLibraryData": "rs"
     }
   },
   "screens": [
@@ -42,7 +65,7 @@
       "buttons": [
         [
           "BTN_ACTION",
-          "Log / Reset peak"
+          "Page action"
         ],
         [
           "BTN_PAGE",

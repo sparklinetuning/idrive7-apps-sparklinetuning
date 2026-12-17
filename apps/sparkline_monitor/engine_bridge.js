@@ -1,6 +1,16 @@
 'use strict';
 
 const { BMW, jobs, decode, payload, range } = require('./dme_channels');
+const { VehicleGetters, gearboxSample, selectedGear } = require('./vehicle_signals');
+const TASU = 'com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu';
+function missingDiagnosticLink() {
+    try {
+        const missing = require('./kit/missing-interfaces.json');
+        return Object.keys(missing).some(key => key === TASU || key.indexOf(TASU + ':') === 0);
+    } catch (_) {
+        return false;
+    }
+}
 const MASTER = 0x12;
 const SLAVE = 0x13;
 const TWIN_INDEXES = new Set(['0F1A10', '0F1A20', '0F242C', '0F242E', '0F2460', '0F26B8', '0F26BC', '0F2E00']);
@@ -11,6 +21,7 @@ const SILENCE_RETRY_MS = 8000;
 const RESCAN_MS = 30000;
 const BOOST_PAIR_MS = 1500;
 const MAX_BATCH = 8;
+const WIDGET_FIELDS = new Set(['speedKph', 'rpm', 'fuelLitres', 'fuelFlowLph', 'coolantC']);
 const hex = n => n.toString(16).toUpperCase().padStart(2, '0');
 const numeric = n => typeof n === 'number' && isFinite(n);
 const negative = (reply, sid) => reply && reply.length >= 3 && reply[0] === 0x7f && reply[1] === sid;
@@ -30,6 +41,8 @@ class Bridge {
             return new ReadOnlyDiag(ctx.signals, this.log, { gapMs: GAP_MS, silentAfter: SILENCE_LIMIT });
         });
         this.split = opts.split || ((reply, lengths) => require('./kit/sgbd').split(reply, lengths));
+        this.getters = new VehicleGetters(ctx, this.clock);
+        this.noTasu = missingDiagnosticLink();
         this.tasks = jobs.map(job => Object.assign({}, job));
         this.signals = {};
         this.link = null;
@@ -59,23 +72,58 @@ class Bridge {
     }
 
     async watch() {
-        const watch = (iface, handlers) => Promise.resolve().then(() => this.ctx.signals.watch(iface, '1', handlers, this.log)).catch(() => {});
+        const watch = (iface, handlers, periods) => this.getters.watch(iface, handlers, periods);
         const raw = (n, max) => Number.isInteger(n) && n >= 0 && n < max;
         const put = (key, value, ttl, source) => {
             this.signals[key] = { value, at: this.clock(), ttl, source };
+        };
+        const gearbox = (value, parser, prefix) => {
+            const result = parser(value);
+            put(prefix + 'Stage', result.stage, 15000, 'Gearbox selector');
+            put(prefix + 'Gear', result.gear, 5000, 'Gearbox engaged gear');
         };
         return Promise.all([
             watch('de.bmw.infotainment.vehicle.CDS', {
                 statusEngineSpeed2: v => {
                     const n = v && v.actualValueRPMEngineCrankshaft;
-                    put('rpm', raw(n, 40000) ? n / 4 : null, 10000, 'CDS RPM');
+                    put('rpm', raw(n, 40000) ? n / 4 : null, 2000, 'CDS RPM');
                 },
                 statusEngineTemperature: v => {
                     const a = v && v.temperatureEngineDrive, b = v && v.temperatureEngineOilDrive;
                     put('coolantC', raw(a, 255) ? range(a - 48, -40, 160) : null, 60000, 'CDS coolant');
                     put('oilC', raw(b, 255) ? range(b - 48, -40, 170) : null, 60000, 'CDS oil');
                 }
+            }, { statusEngineSpeed2: 130, statusEngineTemperature: 1700 }),
+            watch('de.bmw.infotainment.vehicle.Vehicle2', {
+                statusCarSpeed2: v => {
+                    const value = v && v.speedVehicleCentreOfGravity;
+                    put('speedKph', raw(value, 65535) ? range(value / 64, 0, 420) : null, 2000, 'Vehicle2 road speed');
+                },
+                statusLightStatus: v => {
+                    const state = v && v.statusMainBeam_headlightFlasher;
+                    const enabled = state === true || state === 1 || state === 'EIN';
+                    const disabled = state === false || state === 0 || state === 'AUS';
+                    put('highBeam', enabled ? 1 : disabled ? 0 : null, 2500, 'Vehicle2 main beam');
+                }
+            }, { statusCarSpeed2: 140, statusLightStatus: 600 }),
+            watch('de.bmw.infotainment.KombiIF', {
+                statusRangeTankStatus: v => {
+                    const tank = v && v.fluidLevelFuelTank;
+                    const mileage = v && v.mileageKilometre;
+                    put('fuelLitres', range(tank, 0, 120), 45000, 'Kombi fuel tank');
+                    put('odometerKm', raw(mileage, 16777215) ? mileage : null, 45000, 'Kombi odometer');
+                }
+            }, { statusRangeTankStatus: 7000 }),
+            watch('de.bmw.infrastructure.VehicleInformation', {
+                statusGearboxDrive: v => gearbox(v, gearboxSample, 'reported'),
+                DataPowerTrain2: v => gearbox(v, selectedGear, 'selected')
             }),
+            watch('de.bmw.infotainment.displaydata.DisplayDataServer2', {
+                functionalLibraryData: v => {
+                    const n = v && v.gear;
+                    put('displayGear', Number.isInteger(n) && n >= 20 && n <= 27 ? n - 19 : null, 2500, 'DisplayData forward gear');
+                }
+            }, { functionalLibraryData: 250 }),
             watch('de.bmw.infotainment.vehicle.Vehicle', {
                 statusNewCurrentUnitsStatusExt: v => {
                     const unit = ({ 1: 'BAR', 2: 'KPA', 3: 'PSI', BAR: 'BAR', KPA: 'KPA', PSI: 'PSI' })[v && v.unitOfMeasurementAirPressure] || null;
@@ -84,7 +132,7 @@ class Bridge {
                         delete this.signals.boostFesBar;
                     }
                 }
-            }),
+            }, { statusNewCurrentUnitsStatusExt: 9000 }),
             watch('de.bmw.infotainment.drivingexcitement.FES', {
                 statusSwitchDriveDynamicSport2: v => {
                     const n = v && v.displayBoostPressure;
@@ -95,14 +143,18 @@ class Bridge {
                     const n = v && v.actualValueTorqueCrankshaft;
                     put('torqueNm', raw(n, 4095) ? Math.max(0, n * 0.5 - 1023.5) : null, 10000, 'FES torque');
                 }
-            }),
+            }, { statusActualValueTorque2: 350, statusSwitchDriveDynamicSport2: 500 }),
             watch('de.bmw.infrastructure.EnvironmentalInformation', {
                 ExteriorTemperature: v => {
                     const n = v && v.temperatureExterior;
                     put('ambientC', raw(n, 255) ? range(n * 0.5 - 40, -40, 85) : null, 60000, 'ExteriorTemperature');
                 }
-            })
+            }, { ExteriorTemperature: 9000 })
         ]);
+    }
+
+    pollVehicle(active) {
+        this.getters.tick(active);
     }
 
     setEnabled(on) {
@@ -132,6 +184,7 @@ class Bridge {
     }
 
     eligible(job, now) {
+        if (this.widgetOnly && !WIDGET_FIELDS.has(job.field)) return false;
         if (job.broadcast && this.fresh(this.signals[job.field], now)) return false;
         const ecu = job.slave ? SLAVE : MASTER;
         if ((this.retryAt[ecu] || 0) > now) return false;
@@ -157,13 +210,18 @@ class Bridge {
         if (!reply) this.link.wake(MASTER);
     }
 
-    async tick(on, cylinders) {
+    async tick(on, cylinders, widgetOnly = false) {
+        this.widgetOnly = widgetOnly;
         const now = this.clock();
         if (this.lastFrame !== null && now - this.lastFrame > 4000) this.setEnabled(false);
         this.lastFrame = now;
         this.setEnabled(!!on);
         this.setCylinderLayout(cylinders);
         if (!this.enabled || this.busy || now < this.next) return;
+        if (this.noTasu) {
+            this.lastState = 'DME LINK UNAVAILABLE';
+            return;
+        }
 
         this.busy = true;
         const epoch = this.epoch;
@@ -194,7 +252,7 @@ class Bridge {
                     delete this.retryAt[ecu];
                 }
             }
-            if (!this.dmeIndex && this.seenMaster && !this.retryAt[MASTER] && at >= this.identDue) {
+            if (!this.widgetOnly && !this.dmeIndex && this.seenMaster && !this.retryAt[MASTER] && at >= this.identDue) {
                 await this.identify(epoch);
                 if (this.active(epoch)) this.next = this.clock() + GAP_MS;
                 return;
@@ -401,6 +459,8 @@ class Bridge {
         out.sources = sources;
         out.ageMs = ageMs;
         out.dmeFields = dmeFields;
+        out.dmeLive = dmeFields > 0 && !!(this.link && this.link.available) &&
+            this.lastMasterData !== null && now - this.lastMasterData < SILENCE_RETRY_MS;
         out.status = this.lastState;
         out.lastProbe = this.lastProbe;
         return out;

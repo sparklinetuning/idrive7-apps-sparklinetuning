@@ -1,0 +1,161 @@
+'use strict';
+
+const { ClusterRender } = require('./cluster_render_client');
+const e30 = require('./e30');
+
+function location(backend, targets) {
+    // ID8 M layouts clip the widget canvas around the stock gauges.
+    const name = backend === 'id8' ? 'widget' : backend === 'id7' ? 'map' : '';
+    if (!name) return null;
+    const match = new RegExp('(?:^|,)\\s*' + name + ':(\\d+)x(\\d+)(?:,|$)').exec(targets || '');
+    if (!match) return null;
+    const width = Number(match[1]), height = Number(match[2]);
+    if (width < 400 || height < 180 || width > 4500 || height > 2000) return null;
+    const w = Math.floor(Math.min(backend === 'id8' ? width * 0.268 : width * 0.82, height * 1.8));
+    const h = Math.round(w * 3 / 8);
+    return { name, x: Math.round((width - w) / 2), y: Math.round((height - h) / 2), w, h };
+}
+
+// Cluster renderer accepts up to sixteen dirty rectangles per image. A few
+// horizontal bands send moved needles and digits without resending the face.
+function changes(before, after, width, height) {
+    const a = new Uint32Array(before.buffer, before.byteOffset, width * height);
+    const b = new Uint32Array(after.buffer, after.byteOffset, width * height);
+    const rectangles = [];
+    for (let top = 0; top < height; top += 30) {
+        let left = width, right = -1, first = -1, last = -1;
+        for (let y = top; y < Math.min(top + 30, height); y++) {
+            const row = y * width;
+            for (let x = 0; x < width; x++) {
+                if (a[row + x] === b[row + x]) continue;
+                left = Math.min(left, x);
+                right = Math.max(right, x);
+                if (first === -1) first = y;
+                last = y;
+            }
+        }
+        if (first !== -1) rectangles.push({ x: left, y: first, w: right - left + 1, h: last - first + 1 });
+    }
+    if (!rectangles.length) return null;
+    const size = rectangles.reduce((n, rect) => n + 4 * rect.w * rect.h, 0);
+    const bytes = Buffer.allocUnsafe(size);
+    let offset = 0;
+    for (const rect of rectangles) {
+        for (let y = rect.y; y < rect.y + rect.h; y++) {
+            const start = (y * width + rect.x) * 4;
+            offset += after.copy(bytes, offset, start, start + rect.w * 4);
+        }
+    }
+    return { rectangles, bytes };
+}
+
+class ClusterWidget {
+    constructor(appId, createClient) {
+        this.create = createClient || (() => new ClusterRender(appId));
+        this.client = null;
+        this.ref = 0;
+        this.area = null;
+        this.previous = null;
+        this.shown = false;
+        this.message = 'Driver display off';
+    }
+
+    get enabled() { return !!this.client; }
+
+    start() {
+        if (this.client) return;
+        const client = this.client = this.create();
+        this.message = 'Connecting to Cluster renderer';
+        client.on('ready', () => {
+            if (client !== this.client) return;
+            this.area = location(client.backend, client.targets);
+            this.message = this.area ? 'Waiting for road speed and RPM' : 'Cluster target unavailable';
+        });
+        client.on('disconnected', () => {
+            if (client !== this.client) return;
+            if (this.ref) client.drop(this.ref);
+            this.ref = 0;
+            this.area = null;
+            this.previous = null;
+            this.shown = false;
+            this.message = 'Cluster renderer reconnecting';
+        });
+        client.on('layer', (ref, state) => {
+            if (client !== this.client || ref !== this.ref || !this.shown) return;
+            if (state === 'shown') this.message = 'Driver display active';
+            if (state === 'waiting' || state === 'parked') this.message = this.selectMessage();
+            if (state === 'error' || state === 'stalled' || state === 'suspended') {
+                this.message = 'Driver display paused by renderer';
+            }
+        });
+        client.on('quarantine', (reason) => {
+            if (reason && client === this.client) {
+                this.stop();
+                this.message = 'Driver display paused by renderer';
+            }
+        });
+        client.on('error', () => {
+            if (client === this.client) {
+                this.stop();
+                this.message = 'Cluster renderer refused the widget';
+            }
+        });
+        client.connect();
+    }
+
+    selectMessage() {
+        return this.area && this.area.name === 'map'
+            ? 'Select Map view on the cluster'
+            : 'Select Cluster renderer on the driver display';
+    }
+
+    stop() {
+        const client = this.client;
+        this.client = null;
+        if (client) client.close();
+        this.area = null;
+        this.ref = 0;
+        this.previous = null;
+        this.shown = false;
+        this.message = 'Driver display off';
+    }
+
+    tick(data) {
+        if (!this.client || !this.client.ready || !this.area) return;
+        if (!data.available) {
+            if (this.shown) this.client.set(this.ref, { visible: false });
+            this.shown = false;
+            this.message = 'Waiting for road speed and RPM';
+            return;
+        }
+        if (!this.canvas) this.canvas = e30.makeWidgetCanvas();
+        const { w, h } = this.canvas;
+        if (!this.ref) {
+            const { name, x, y, w: displayW, h: displayH } = this.area;
+            this.ref = this.client.image({
+                target: name, klass: 'content', x, y, w: displayW, h: displayH, iw: w, ih: h,
+                visible: false, exclusive: false, contend: false
+            });
+            if (!this.ref) { this.message = 'Cluster renderer rejected the layout'; return; }
+        }
+        e30.draw(this.canvas, data, { x: 0, y: 0, w, h }, null);
+        const pixels = Buffer.from(this.canvas.d.buffer, this.canvas.d.byteOffset, this.canvas.d.byteLength);
+        if (!this.previous) {
+            if (!this.client.pixels(this.ref, null, pixels)) return;
+            this.previous = Buffer.from(pixels);
+        } else {
+            const update = changes(this.previous, pixels, w, h);
+            if (update) {
+                if (!this.client.pixels(this.ref, update.rectangles, update.bytes)) return;
+                pixels.copy(this.previous);
+            }
+        }
+        if (!this.shown) {
+            this.shown = true;
+            this.message = this.selectMessage();
+            this.client.set(this.ref, { visible: true });
+        }
+    }
+}
+
+module.exports = { ClusterWidget, location, changes };
