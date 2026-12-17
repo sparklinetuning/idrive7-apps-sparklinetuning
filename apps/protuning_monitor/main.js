@@ -129,6 +129,10 @@ mgu.run({
         ctx.ui.onClick('BTN_PAGE', () => actions.select(page + 1));
         ctx.ui.onClick('BTN_PREV', () => actions.select(page - 1));
         ctx.ui.onClick('BTN_ACTION', () => page === 2 ? actions.toggle() : actions.reset());
+        // On iDrive 8, the renderer routes its tab strip to the same page actions
+        // as the native page buttons. Keep those buttons for the widget fallback.
+        if (typeof ctx.onTab === 'function') ctx.onTab(index => actions.select(index));
+        if (ctx.ui.id8 && typeof ctx.hideButton === 'function') ctx.hideButton('BTN_ACTION');
 
         ctx.loop('MAIN', 10, () => {
             const now = Date.now();
@@ -159,7 +163,8 @@ mgu.run({
                 logger.record(now, settings.demo, values, source, peaks);
             }
             const frame = ctx.canvas(W, H);
-            render(frame, { page, settings, values, source, peaks, hp, series, now, paused, log: logger.state, actions });
+            const barHeight = ctx.display && typeof ctx.display.barH === 'function' ? ctx.display.barH() : null;
+            render(frame, { page, settings, values, source, peaks, hp, series, now, paused, log: logger.state, actions, barHeight });
             return ctx.ui.image('MAIN_GFX', frame);
         });
     }

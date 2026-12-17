@@ -16,6 +16,19 @@ const numeric = n => typeof n === 'number' && isFinite(n);
 const negative = (reply, sid) => reply && reply.length >= 3 && reply[0] === 0x7f && reply[1] === sid;
 const jobCandidate = job => job.candidates[job.cursor];
 
+// The kit records interfaces it removed to match this head unit. A build
+// missing either half of the TASU request/response pair can still use CDS/FES.
+const TASU = 'com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu';
+function missingTasu() {
+    try {
+        const missing = require('./kit/missing-interfaces.json');
+        return Object.keys(missing).some(key => key === TASU || key.indexOf(TASU + ':') === 0);
+    } catch (_) {
+        // Most units do not need this optional file.
+        return false;
+    }
+}
+
 function requestLabel(ecu, candidate) {
     return hex(ecu) + ':' + hex(candidate.sid) + ' ' + candidate.data.map(hex).join('');
 }
@@ -31,6 +44,7 @@ class Bridge {
         });
         this.split = opts.split || ((reply, lengths) => require('./kit/sgbd').split(reply, lengths));
         this.tasks = jobs.map(job => Object.assign({}, job));
+        this.noTasu = missingTasu();
         this.signals = {};
         this.link = null;
         this.enabled = false;
@@ -164,6 +178,10 @@ class Bridge {
         this.setEnabled(!!on);
         this.setCylinderLayout(cylinders);
         if (!this.enabled || this.busy || now < this.next) return;
+        if (this.noTasu) {
+            this.lastState = 'DME LINK UNAVAILABLE';
+            return;
+        }
 
         this.busy = true;
         const epoch = this.epoch;
@@ -401,6 +419,10 @@ class Bridge {
         out.sources = sources;
         out.ageMs = ageMs;
         out.dmeFields = dmeFields;
+        // A cached temperature or barometer reading can outlive the link.
+        out.dmeLive = dmeFields > 0 && !!(this.link && this.link.available) &&
+            this.lastMasterData !== null && now - this.lastMasterData < SILENCE_RETRY_MS;
+        out.noTasu = this.noTasu;
         out.status = this.lastState;
         out.lastProbe = this.lastProbe;
         return out;

@@ -1,26 +1,31 @@
 {
   "id": "protuning_monitor",
   "title": "ProTuning",
-  "description": "ProTuning Angola read-only performance monitor for BMW iDrive 7",
-  "version": "1.0.0",
+  "description": "ProTuning Angola performance monitor for BMW iDrive 7 and 8. Six-cylinder display, boost, fuel, ignition and CSV logs.",
+  "version": "1.1.0",
   "vendor": "ProTuning Angola",
   "loggingId": "OPRT",
   "mguHmi": [
-    "ID7"
+    "ID7",
+    "ID8"
   ],
   "signals": {
     "de.bmw.infotainment.vehicle.CDS": {
+      "_optional": "Broadcast engine speed and temperatures",
       "statusEngineSpeed2": "rs",
       "statusEngineTemperature": "rs"
     },
     "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "Sport display torque and approximate boost",
       "statusActualValueTorque2": "rs",
       "statusSwitchDriveDynamicSport2": "rs"
     },
     "de.bmw.infrastructure.EnvironmentalInformation": {
+      "_optional": "Broadcast ambient temperature",
       "ExteriorTemperature": "s"
     },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "DME readings. Dashboard broadcasts can still be displayed.",
       "_instances": "SystemFunctionsInternalTasuInst1",
       "_methods": [
         "sendTasuRequest"

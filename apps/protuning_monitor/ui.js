@@ -165,7 +165,8 @@ function status(model) {
     if (model.paused) return { label: 'PAUSED', detail: 'DME polling paused', color: C.amber };
     if (model.settings.demo) return { label: 'DEMO DATA', detail: 'DME polling paused', color: C.amber };
     if (!model.settings.diagnostics) return { label: 'DME OFF', detail: 'DME polling off', color: C.muted };
-    if (model.source.dmeFields > 0) return { label: 'DME LIVE', detail: 'Read-only · ' + model.source.dmeFields + ' DME fields', color: C.green };
+    if (model.source.noTasu) return { label: 'DME UNAVAILABLE', detail: 'Vehicle broadcasts only · No DME link', color: C.amber };
+    if (model.source.dmeLive) return { label: 'DME LIVE', detail: 'Read-only · ' + model.source.dmeFields + ' DME fields', color: C.green };
     return { label: 'DME WAITING', detail: model.source.status || 'Waiting for DME', color: C.amber };
 }
 
@@ -520,10 +521,100 @@ function settings(c, model) {
     if (probe) fit(c, probe, 829, 438, 715);
 }
 
+const sections = [dashboard, fuel, logs, settings];
+
+// The wide display has enough space for a third column. Use readings already
+// sampled by the bridge so this panel adds no extra diagnostic requests.
+function wideSummary(c, m, x, w) {
+    const v = m.values, s = m.settings;
+    const hot = isNum(v.iatC) && v.iatC >= s.iatWarningC;
+    const knock = v.knockDetected === 1 || (isNum(v.meanKnockRetard) && Math.abs(v.meanKnockRetard) >= s.knockThreshold);
+    const flag = v.knockDetected === 1 ? 'Detected' : v.knockDetected === 0 ? 'Off' : '--';
+    const rpm = ['Engine speed', grouped(v.rpm), 'RPM'];
+    const oil = ['Engine oil', fmt(v.oilC), '°C'];
+    const coolant = ['Coolant', fmt(v.coolantC), '°C'];
+    const iat = ['Intake air', fmt(v.iatC), '°C', hot];
+    const rail = ['Fuel rail', grouped(v.hpfpActualPsi), 'PSI'];
+    const lambda = ['Lambda', fmt(v.lambdaActual, 2), ''];
+    const boost = [v.boostApproximate ? 'Boost (approx.)' : 'Boost', fmt(pressure(v.boostActualBar, s), pressureDigits(s)), pressureUnit(s)];
+    const mean = ['Mean retard', angle(v.meanKnockRetard), '', knock];
+    const knockRow = ['Knock flag', flag, '', v.knockDetected === 1, true];
+    const lists = [
+        [oil, coolant, rail, ['Low-side fuel', fmt(v.lpfpPsi), 'PSI'], lambda, ['Lambda target', fmt(v.lambdaTarget, 2), '']],
+        [rpm, ['Power (est.)', fmt(watts(m.hp, s)), s.power === 'kw' ? 'kW' : 'HP'],
+            ['Torque', fmt(torque(v.torqueNm, s)), s.torque === 'lbft' ? 'lb-ft' : 'Nm'], knockRow, mean,
+            ['Peak boost', fmt(pressure(m.peaks.boost, s), pressureDigits(s)), pressureUnit(s)]],
+        [rpm, boost, iat, rail, lambda, mean],
+        [rpm, boost, iat, oil, knockRow, mean]
+    ];
+    panel(c, x, 88, w, 378, { accent: true });
+    label(c, ['TEMPERATURE & FUEL', 'ENGINE', 'CURRENT VALUES', 'MONITOR'][m.page], x + 21, 118);
+    lists[m.page].forEach(([name, number, unit, alert, word], i) => {
+        const y = 167 + i * 55;
+        const right = x + w - 21;
+        const color = alert ? C.softRed : C.text;
+        rule(c, x + 21, y - 35, right, y - 35);
+        text(c, name, x + 21, y - 3, 19, C.label);
+        if (word) text(c, number, right, y - 2, 22, color, 'bold', 'right');
+        else readout(c, number, unit, right, y, 33, { align: 'right', color });
+    });
+}
+
+function widePage(c, m, connection) {
+    const pl = c.place;
+    const bar = isNum(m.barHeight) ? m.barHeight : FULL.barH;
+    const usable = pl.h - FULL.headH - bar;
+    // Uniform scaling, measured in pixels of the surface reported by the
+    // renderer. The BMW status and climate strips are outside this surface.
+    const scale = Math.min(usable / 462, pl.w / 1930);
+    const span = Math.min(2240, pl.w / scale);
+    const left = (pl.w - span * scale) / 2;
+    const top = FULL.headH + (usable - 462 * scale) / 2 - 72 * scale;
+    const edge = span - 32;
+    const actions = m.actions;
+    // The kit adds the system Settings tab when touch is available. Keep the
+    // custom setup page directly reachable even when the kit owns that tab.
+    const badges = [{ text: connection.label, color: connection.color }];
+    if (m.log.recording) badges.unshift({ text: 'REC', color: C.red });
+    c.chrome.tabs = { tabs: c.own ? PAGES.slice(0, 3) : PAGES.slice(), sel: m.page, badges };
+    c.clear(C.bg);
+    const first = c.targets.length;
+    c.xf(scale, left, top);
+    sections[m.page](c, m);
+    wideSummary(c, m, 1582, edge - 1582);
+    rule(c, 32, 477, edge, 477);
+    c.blit(logo, 32, 500 - artwork.logo.h / 2);
+    rule(c, 346, 486, 346, 515);
+    c.circle(370, 501, 4, connection.color);
+    text(c, connection.detail, 384, 507, 17, C.label);
+    if (m.log.recording) text(c, 'Recording  ·  ' + m.log.count + ' samples', 760, 507, 17, C.softRed);
+    else if (!m.settings.demo && m.source.dmeIndex) detail(c, 'DME  ' + m.source.dmeIndex, 760, 507);
+    if (m.page !== 2) {
+        button(c, 'Reset peaks', 'reset', edge - 548, 482, 174, 39, actions.reset, 'footer-reset');
+        button(c, m.log.recording ? 'Stop log' : 'Start log', 'record', edge - 362, 482, 162, 39, actions.toggle, 'log-toggle', true);
+    }
+    button(c, m.page === 3 ? 'Dashboard' : 'Quick setup', m.page === 3 ? 0 : 3, edge - 188, 482, 188, 39,
+        () => actions.select(m.page === 3 ? 0 : 3), 'quick-setup');
+    c.xf();
+    // Touch and controller focus use the kit's untransformed page coordinates.
+    // Project each target back into that system, including the new side area.
+    for (let i = first; i < c.targets.length; i++) {
+        const target = c.targets[i];
+        target.x = (target.x * scale + left - pl.ox) / pl.scale;
+        target.y = (target.y * scale + top - pl.oy) / pl.scale;
+        target.w *= scale / pl.scale;
+        target.h *= scale / pl.scale;
+        if (isNum(target.r)) target.r *= scale / pl.scale;
+    }
+}
+
 function render(c, model) {
     const connection = status(model);
+    if (c.chrome && c.place && c.place.full && c.place.w >= 2200 && c.place.h >= 560) {
+        return widePage(c, model, connection);
+    }
     header(c, model, connection);
-    [dashboard, fuel, logs, settings][model.page](c, model);
+    sections[model.page](c, model);
     footer(c, model, connection);
 }
 
