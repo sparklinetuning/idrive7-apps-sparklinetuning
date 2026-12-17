@@ -4,11 +4,13 @@
 // geometry and glyph commands, including on mgu-render's native dialect.
 const WIDTH = 1920;
 const HEIGHT = 720;
-const INK = '#ece6d9';
-const DIM = '#aba597';
+const INK = '#ffbf82';
+const DIM = '#b37951';
+const BACKLIGHT = '#ff77222c';
 const ORIGINS = {
     speed: [706, 349], tach: [1214, 349], fuel: [290, 477], coolant: [1630, 477]
 };
+const DIAL_ANCHORS = { 290: 0.27, 706: 0.42, 1214: 0.58, 1630: 0.73 };
 const SCALES = {
     speed: { min: 0, max: 320, start: 138, travel: 264 },
     tach: { min: 0, max: 8000, start: 144, travel: 250 },
@@ -33,10 +35,9 @@ function geometry(view) {
     const point = p => [x(p[0]), y(p[1])];
     const gauge = p => {
         const [, cy] = point(p);
-        // Leave only a modest extra gap between the speedometer and tachometer
-        // when the surrounding panel is wider than the original cluster.
-        const majorAnchor = p[0] === ORIGINS.speed[0] ? 0.445 : p[0] === ORIGINS.tach[0] ? 0.555 : null;
-        const cx = majorAnchor === null ? x(p[0]) : view.x + p[0] * scale + (view.w - WIDTH * scale) * majorAnchor;
+        // Centre the extra room around the round dials on wider screens.
+        const anchor = DIAL_ANCHORS[p[0]] || p[0] / WIDTH;
+        const cx = view.x + p[0] * scale + (view.w - WIDTH * scale) * anchor;
         return (dx, dy) => [cx + dx * scale, cy + dy * scale];
     };
     return { scale, x, y, point, gauge };
@@ -59,7 +60,8 @@ function paint(canvas, view) {
         canvas.text(value, p[0], p[1] + size * s * 0.32, size * s, color, { font, align: 'center', literal: true });
     const faceBox = (x, y, w, h, round, color, border) => {
         const left = g.x(x), top = g.y(y), width = g.x(x + w) - left;
-        canvas.roundRect(left, top, width, h * s, round * s, color);
+        if (Array.isArray(color)) canvas.card(left, top, width, h * s, round * s, color);
+        else canvas.roundRect(left, top, width, h * s, round * s, color);
         if (border) canvas.strokeRoundRect(left, top, width, h * s, round * s, s, border);
     };
     const localBox = (at, x, y, w, h, round, color, border) => {
@@ -72,28 +74,32 @@ function paint(canvas, view) {
     };
     const dial = (center, radius) => {
         const at = g.gauge(center);
-        fillCircle(at, radius + 4, '#080809');
-        fillCircle(at, radius, '#101113');
-        ring(at, radius, 2, '#747476');
-        ring(at, radius - 2, 2.7, '#565657');
-        ring(at, radius - 4.7, 2.8, '#a5a3a0');
-        ring(at, radius - 7.5, 2.4, '#3c3c3c');
-        ring(at, radius - 10, 1.3, '#222326');
-        ring(at, radius - 2.2, 1.4, '#d2d1cc', -72, 39);
-        ring(at, radius - 4.8, 1.2, '#bebbb3', 151, 218);
-        ring(at, radius - 6.2, 1.1, '#797774', -68, 68);
+        fillCircle(at, radius + 6, '#050404');
+        fillCircle(at, radius, '#0f0a08');
+        fillCircle(at, radius - 24, '#0c0807');
+        ring(at, radius, 2.2, '#33241d');
+        ring(at, radius - 2.2, 3.4, '#191210');
+        ring(at, radius - 5.6, 2.4, '#422d22');
+        ring(at, radius - 8.1, 3.2, '#1b120e');
+        ring(at, radius - 3.2, 1.6, '#735440', -94, 58);
+        ring(at, radius - 6.8, 1.4, '#83543a', 143, 215);
+        ring(at, radius - 12, 7, '#3a1b0d34', -125, 124);
         return at;
     };
 
-    faceBox(19, 19, 1882, 682, 34, '#0a0b0d', '#292b2f');
+    faceBox(19, 19, 1882, 682, 34, [[0, '#080605'], [0.55, '#090706'], [1, '#0b0807']], '#211713');
     const shoulders = [
-        [82, 590], [86, 489], [100, 398], [129, 318], [178, 246], [249, 193], [340, 145],
-        [454, 99], [558, 72], [642, 64], [1278, 64], [1362, 72], [1466, 99], [1580, 145],
-        [1671, 193], [1742, 246], [1791, 318], [1820, 398], [1835, 489], [1838, 590]
+        [74, 597], [83, 450], [112, 335], [166, 243], [247, 174], [366, 124],
+        [495, 88], [629, 67], [1291, 67], [1425, 88], [1554, 124], [1673, 174],
+        [1754, 243], [1808, 335], [1837, 450], [1846, 597]
     ];
-    canvas.fill(shoulders.map(g.point), '#1b1c1e');
-    facePath(shoulders, '#393a3d', 1.7);
-    facePath([[86, 590], [1834, 590]], '#3d3e42', 2);
+    canvas.fill(shoulders.map(g.point), '#140f0d');
+    const inset = shoulders.map(([x,y]) => [960 + (x - 960) * 0.988, y + 7]);
+    canvas.fill(inset.map(g.point), '#0c0908');
+    facePath(shoulders, '#372820', 1.6);
+    facePath(inset, '#221610', 1.4);
+    faceBox(87, 522, 1746, 81, 6, [[0, '#0c090800'], [0.70, '#1c100960'], [1, '#21130d']]);
+    facePath([[84, 597], [1836, 597]], '#3d291d', 1.7);
 
     const speed = dial(ORIGINS.speed, 232);
     const rev = dial(ORIGINS.tach, 232);
@@ -102,58 +108,63 @@ function paint(canvas, view) {
     const fuelPivot = g.gauge(ORIGINS.fuel);
     const tempPivot = g.gauge(ORIGINS.coolant);
 
+    const revStart = angleAt(7200, SCALES.tach);
+    const revEnd = angleAt(8000, SCALES.tach);
+    ring(rev, 218, 20, '#642017', revStart - 270, revEnd - 270);
+    ring(rev, 221, 3.8, '#f84b31', revStart - 270, revEnd - 270);
+
     function largeScale(at, spec, major, minor, units) {
         for (let value = 0; value <= spec.max; value += minor) {
             const a = angleAt(value, spec);
             const big = value % major === 0;
-            const color = spec === SCALES.tach && value > 7200 ? '#f35b48' : big ? INK : DIM;
-            radialTick(at, a, 214, big ? 14 : 7, color, big ? 2.3 : 1.3);
+            const color = spec === SCALES.tach && value > 7200 ? '#ff7357' : big ? INK : DIM;
+            if (big) radialTick(at, a, 217, 20, BACKLIGHT, 8);
+            radialTick(at, a, 214, big ? 19 : 10, color, big ? 3.6 : 1.8);
             if (big && (value || spec === SCALES.tach)) {
                 const p = at(...polar(0, 0, spec === SCALES.speed ? 175 : 181, a));
-                print(String(value / units), p, spec === SCALES.tach ? 39 : 32);
+                print(String(value / units), p, spec === SCALES.tach ? 40 : 32, INK, 'bold');
             }
         }
     }
-    largeScale(speed, SCALES.speed, 20, 5, 1);
+    largeScale(speed, SCALES.speed, 20, 10, 1);
     largeScale(rev, SCALES.tach, 1000, 200, 1000);
-    ring(rev, 222, 3.1, '#ee5747', angleAt(7200, SCALES.tach) + 90, angleAt(8000, SCALES.tach) + 90);
 
     const roller = (cy, count, tenths) => {
         const left = -count * 12.5;
-        localBox(speed, left - 5, cy - 16, count * 25 + 10, 32, 2, '#090a0b', '#34312e');
+        localBox(speed, left - 6, cy - 17, count * 25 + 12, 34, 3, '#090604', '#5f3a22');
         for (let i = 0; i < count; i++) {
             const reverse = tenths && i === count - 1;
-            localBox(speed, left + i * 25 + 2, cy - 13, 21, 26, 0, reverse ? '#bdb5a5' : '#202021');
+            localBox(speed, left + i * 25 + 2, cy - 13, 21, 26, 0, reverse ? '#b87746' : '#21130a');
         }
     };
     roller(-60, 6, false);
     roller(77, 4, true);
-    print('km/h', speed(0, 142), 24);
-    print('1/min', rev(0, -75), 20);
-    print('×1000', rev(0, -50), 20);
+    print('km/h', speed(0, 142), 23, '#db9c67');
+    print('1/min', rev(0, -75), 20, '#db9c67');
+    print('×1000', rev(0, -50), 20, '#db9c67');
 
-    ring(rev, 132, 1, '#3c3b39', 133, 227);
+    ring(rev, 132, 1.5, '#38261b', 133, 227);
     for (let i = 0; i <= 12; i++) {
         const n = i * 2.5;
         const a = angleAt(n, SCALES.economy);
         const major = i % 4 === 0;
-        radialTick(rev, a, 210, major ? 12 : 7, major ? INK : DIM, 1.6);
+        radialTick(rev, a, 210, major ? 15 : 8, major ? INK : DIM, major ? 2.7 : 1.45);
         if (major) print(String(n), rev(...polar(0,0,183,a - (i === 0 ? 5 : 0))), 21);
     }
     print('L/100 km', rev(0, 144), 19);
 
     for (const [value, name] of [[0,'R'],[20,'20'],[30,'30'],[40,'40'],[55,'55']]) {
         const a = angleAt(value, SCALES.fuel);
-        radialTick(fuelPivot, a, 100, 13, INK, 2);
-        print(name, fuelPivot(...polar(0,0,112,a)), 21);
+        radialTick(fuelPivot, a, 100, 15, INK, 2.8);
+        print(name, fuelPivot(...polar(0,0,113,a)), 22, INK, 'bold');
     }
-    ring(fuelPivot, 102, 2.5, '#e37d43', 295, 305);
+    ring(fuelPivot, 102, 6, '#ef7044', 292, 298);
     for (let i = 0; i <= 6; i++) {
         const a = 205 + 131 * i / 6;
-        radialTick(tempPivot, a, 100, i % 3 === 0 ? 12 : 9, INK, 1.9);
+        radialTick(tempPivot, a, 100, i % 3 === 0 ? 15 : 10, INK, 2.5);
     }
-    ring(tempPivot, 107, 6, '#65a9de', 291, 300);
-    ring(tempPivot, 107, 6, '#e9584b', 422, 431);
+    ring(tempPivot, 110, 11, '#488cbe', 291, 302);
+    ring(tempPivot, 110, 11, '#f15c44', 60, 71);
     const fuelIcon = (x, y) => fuel(x + 4, y - 21);
     path([[-10,13],[-10,-11],[4,-11],[4,13],[-10,13]].map(p=>fuelIcon(...p)), INK, 2);
     path([[4,2],[8,2],[8,8],[11,10],[15,7],[15,-4],[10,-9]].map(p=>fuelIcon(...p)), INK, 1.8);
@@ -166,38 +177,39 @@ function paint(canvas, view) {
         const wave = [[-14,y],[-9,y+2],[-4,y],[1,y+2],[6,y],[11,y+2],[16,y]];
         path(wave.map(p=>coolIcon(...p)),INK,1.65);
     }
-    fillCircle(speed,16,'#19191a');
-    fillCircle(rev,16,'#19191a');
-    fillCircle(fuelPivot,10,'#19191a');
-    fillCircle(tempPivot,10,'#19191a');
+    fillCircle(speed,16,'#1a120e');
+    fillCircle(rev,16,'#1a120e');
+    fillCircle(fuelPivot,10,'#1a120e');
+    fillCircle(tempPivot,10,'#1a120e');
 
     for (const [x, sign] of [[933,-1],[987,1]]) {
         const at = g.gauge([x,190]);
-        localBox(at,-23,-17,46,35,3,'#0c0d0f','#3e4244');
+        localBox(at,-23,-17,46,35,3,'#080907','#33291e');
         const arrow = [[13,0],[2,-9],[2,-4],[-13,-4],[-13,4],[2,4],[2,9],[13,0]];
-        path(arrow.map(([dx,dy])=>at(dx*sign,dy)), '#78877e', 1.6);
+        path(arrow.map(([dx,dy])=>at(dx*sign,dy)), '#53634f', 1.6);
     }
-    localBox(g.gauge([960,239]),-28,-18,56,37,3,'#0d1011','#374343');
-    drawBeam(canvas,g,'#627073');
+    localBox(g.gauge([960,239]),-28,-18,56,37,3,'#090a0a','#2f2620');
+    drawBeam(canvas,g,'#445454');
 
     const badge = g.gauge([960,502]);
-    localBox(badge,-50,-13,100,26,3,'#08090b','#313030');
+    localBox(badge,-51,-14,102,28,3,'#090705','#4b3123');
     canvas.fill([[-40,7],[-34,-7],[-31,-7],[-37,7]].map(p=>badge(...p)), '#f28a58');
-    print('SparkLine',badge(5,0),17,'#d9c9b2','bold');
-    localBox(g.gauge([960,548]),-25,-20,50,42,3,'#100b08','#48382d');
+    print('SparkLine',badge(5,0),17,'#bc885e','bold');
+    localBox(g.gauge([960,548]),-25,-20,50,42,3,'#1e1008','#664126');
 
-    faceBox(84,605,1752,64,5,'#09090b','#3d3d3f');
-    faceBox(92,613,552,47,3,'#141517','#2c2d30');
-    faceBox(653,613,343,47,3,'#121517','#29312f');
+    faceBox(84,606,1752,64,5,[[0, '#1b110c'], [0.30, '#0b0807'], [1, '#070505']], '#3b281e');
+    const lampBox = [[0, '#160e0a'], [1, '#0a0706']];
+    faceBox(92,614,552,46,3,lampBox,'#2d1e16');
+    faceBox(653,614,343,46,3,'#0c0b08','#29241a');
     for(let i=0;i<7;i++) {
-        const color = i<5 ? '#223f34' : i===5 ? '#3a3020' : '#2f1d1f';
-        faceBox(710+i*33,632,26,11,1,color,'#303b36');
+        const color = i<5 ? '#183027' : i===5 ? '#352416' : '#2a1815';
+        faceBox(710+i*33,632,26,11,1,color,'#2d3227');
     }
     for(let i=0;i<6;i++){
         const x=1005+i*137;
-        faceBox(x,613,127,47,3,'#141517','#2b2c2e');
+        faceBox(x,614,127,46,3,lampBox,'#2d1e16');
         const at=g.gauge([x+64,636]);
-        const ink='#94918b';
+        const ink='#73543b';
         const stroke = points => path(points.map(p=>at(...p)),ink,1.55);
         if (i === 0 || i === 2 || i === 3) {
             ring(at,10.5,1.35,ink);
@@ -208,7 +220,7 @@ function paint(canvas, view) {
             ring(at,8,1.4,ink);
             for (let a=0;a<360;a+=45) radialTick(at,a,14,3,ink,1.3);
         } else if (i === 4) {
-            localBox(at,-14,-7,28,17,1,'#141517',ink);
+            localBox(at,-14,-7,28,17,1,'#100b08',ink);
             stroke([[-8,-7],[-8,-11],[-4,-11],[-4,-7]]);
             stroke([[4,-7],[4,-11],[8,-11],[8,-7]]);
             stroke([[-9,0],[-4,0]]);
@@ -220,8 +232,8 @@ function paint(canvas, view) {
         }
     }
     const fog = g.gauge([530,636]);
-    path([[-4,-9],[3,-9],[10,-5],[13,0],[10,5],[3,9],[-4,9],[-4,-9]].map(p=>fog(...p)), '#698e7e', 1.6);
-    for (const dy of [-6,0,6]) path([fog(-18,dy+4),fog(-8,dy)],'#698e7e',1.6);
+    path([[-4,-9],[3,-9],[10,-5],[13,0],[10,5],[3,9],[-4,9],[-4,-9]].map(p=>fog(...p)), '#51674f', 1.6);
+    for (const dy of [-6,0,6]) path([fog(-18,dy+4),fog(-8,dy)],'#51674f',1.6);
 }
 
 function drawBeam(canvas, g, color) {

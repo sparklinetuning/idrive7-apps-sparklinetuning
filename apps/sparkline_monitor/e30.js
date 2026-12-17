@@ -4,7 +4,7 @@ const face = require('./e30_face');
 const { Recorder } = require('./kit/record');
 const { Canvas } = require('./kit/canvas');
 const colour = {
-    needle: '#f56c2f', needleHi: '#ff9c59', hub: '#1e1e21', white: '#eee8d8', amber: '#ffb674'
+    needle: '#ff713a', needleHi: '#ffd095', hub: '#1e1510', amber: '#ffc388'
 };
 const number = n => typeof n === 'number' && isFinite(n);
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
@@ -25,7 +25,7 @@ function drawFace(canvas, viewport) {
         viewport.w === canvas.w && viewport.h === canvas.h) {
         if (!widgetFace || widgetFace.w !== canvas.w || widgetFace.h !== canvas.h) {
             widgetFace = new Canvas(canvas.w, canvas.h);
-            widgetFace.clear('#08090a');
+            widgetFace.clear('#080605');
             face.paint(widgetFace, viewport);
         }
         canvas.d.set(widgetFace.d);
@@ -94,12 +94,15 @@ function draw(canvas, data, viewport, sweep) {
         const tip = polar(0, 0, length, theta);
         const tail = polar(0, 0, -hub * 1.4, theta);
         const inner = polar(0, 0, hub * 1.1, theta);
+        const lightTip = polar(0, 0, length - 4, theta);
         const left = polar(inner[0], inner[1], width / 2, theta - 90);
         const right = polar(inner[0], inner[1], width / 2, theta + 90);
+        line(at(...inner), at(...lightTip), '#fc50243a', width + 4);
         canvas.fill([tail, left, tip, right].map(p => at(...p)), colour.needle);
-        line(at(...left), at(...tip), colour.needleHi, 1.4);
-        circle(at(0,0), hub + 0.8, '#09090a');
-        circle(at(0,0), hub - 2.3, colour.hub);
+        line(at(...inner), at(...lightTip), colour.needleHi, width * 0.28);
+        circle(at(0,0), hub + 1.2, '#090605');
+        circle(at(0,0), hub - 0.8, '#4b2c1d');
+        circle(at(0,0.7), hub - 2.4, colour.hub);
     }
     const roadSpeed = number(sweep) ? sweep * 320 : data.speed;
     const engineSpeed = number(sweep) ? sweep * 8000 : data.rpm;
@@ -116,8 +119,8 @@ function draw(canvas, data, viewport, sweep) {
     const odo = number(data.odometer) ? String(Math.floor(data.odometer)).padStart(6,'0').slice(-6) : '------';
     const trip = number(data.tripKm) ? String(Math.floor(data.tripKm * 10) % 10000).padStart(4,'0') : '----';
     const speedDial = g.gauge(ORIGINS.speed);
-    for (let i=0;i<odo.length;i++) text(odo[i],speedDial(-62.5+i*25,-50),27,colour.white,'num');
-    for (let i=0;i<trip.length;i++) text(trip[i],speedDial(-37.5+i*25,87),27,i===3?'#332b22':colour.white,'num');
+    for (let i=0;i<odo.length;i++) text(odo[i],speedDial(-62.5+i*25,-50),27,colour.amber,'num');
+    for (let i=0;i<trip.length;i++) text(trip[i],speedDial(-37.5+i*25,87),27,i===3?'#291307':colour.amber,'num');
     text(data.gear || '-',g.point([960,558]),29,colour.amber,'bold');
     if (data.highBeam) face.drawBeam(canvas,g,'#8bccff');
 }

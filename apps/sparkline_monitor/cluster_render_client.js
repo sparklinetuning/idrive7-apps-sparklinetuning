@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 Robert Nisipeanu
+// SparkLine adds connection diagnostics and a deadline for the service hello.
 /**
  * Node 8 client for the cluster render service (../PROTOCOL.md): an app's
  * layers on the instrument cluster and the HUD. Copy this file into an app's
@@ -60,6 +61,7 @@ const FRAME_T = 0x46;   /* 'F' */
 const MESH_T = 0x4d;    /* 'M' */
 const MAX_DIRTY = 16;
 const BACKOFF_MS = [250, 500, 1000, 2000];
+const HELLO_TIMEOUT_MS = 8000;
 const SET_KEYS = ['klass', 'z', 'x', 'y', 'w', 'h', 'visible', 'exclusive', 'prewarm', 'preload', 'contend',
     'guide_hold', 'yield', 'others_fps', 'hosted', 'opacity', 'rotate', 'sx', 'sy', 'px', 'py'];
 const MESH_KEYS = ['projection', 'fov', 'ortho_h', 'near', 'far', 'cx', 'cy', 'cz', 'crx', 'cry', 'crz'];
@@ -232,6 +234,12 @@ class ClusterRender extends EventEmitter {
         if (this.closed || this.sock) return;
         const sock = net.connect(this.path);
         this.sock = sock;
+        let failure = null;
+        const helloTimer = setTimeout(() => {
+            const err = new Error('Cluster renderer did not answer the hello');
+            err.code = 'ETIMEDOUT';
+            sock.destroy(err);
+        }, HELLO_TIMEOUT_MS);
         this.blocked = false;
         this.connected = false;
         this.inbuf = Buffer.alloc(0);
@@ -243,10 +251,15 @@ class ClusterRender extends EventEmitter {
         });
         /* A socket close() let go is not this.sock any more: its late events
          * are ignored. */
-        sock.on('data', (d) => { if (this.sock === sock) this._data(d); });
+        sock.on('data', (d) => {
+            if (this.sock !== sock) return;
+            this._data(d);
+            if (this.ready) clearTimeout(helloTimer);
+        });
         sock.on('drain', () => { if (this.sock === sock) { this.blocked = false; this._pump(); } });
-        sock.on('error', () => {});
+        sock.on('error', (err) => { failure = err; });
         sock.on('close', () => {
+            clearTimeout(helloTimer);
             if (this.sock !== sock) return;
             const wasReady = this.ready;
             this.sock = null;
@@ -256,6 +269,7 @@ class ClusterRender extends EventEmitter {
             this._releaseFpsCap();
             this._releaseQuarantine();
             if (wasReady) this.emit('disconnected');
+            if (failure || !wasReady) this.emit('transport-error', failure || new Error('Connection closed before hello'));
             if (this.closed) return;
             const ms = BACKOFF_MS[Math.min(this.backoff, BACKOFF_MS.length - 1)];
             this.backoff++;

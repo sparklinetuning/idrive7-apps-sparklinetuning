@@ -50,8 +50,9 @@ function changes(before, after, width, height) {
 }
 
 class ClusterWidget {
-    constructor(appId, createClient) {
+    constructor(appId, createClient, log) {
         this.create = createClient || (() => new ClusterRender(appId));
+        this.log = log;
         this.client = null;
         this.ref = 0;
         this.area = null;
@@ -62,14 +63,20 @@ class ClusterWidget {
 
     get enabled() { return !!this.client; }
 
+    status(message, detail) {
+        if (detail && this.log && this.message !== message) this.log.warn('E30 widget: ' + detail);
+        this.message = message;
+    }
+
     start() {
         if (this.client) return;
         const client = this.client = this.create();
-        this.message = 'Connecting to Cluster renderer';
+        this.status('Connecting to Cluster renderer');
         client.on('ready', () => {
             if (client !== this.client) return;
             this.area = location(client.backend, client.targets);
-            this.message = this.area ? 'Waiting for road speed and RPM' : 'Cluster target unavailable';
+            this.status(this.area ? 'Waiting for road speed and RPM' : 'Cluster renderer has no supported widget',
+                !this.area && 'Renderer targets for ' + client.backend + ': ' + client.targets);
         });
         client.on('disconnected', () => {
             if (client !== this.client) return;
@@ -78,29 +85,48 @@ class ClusterWidget {
             this.area = null;
             this.previous = null;
             this.shown = false;
-            this.message = 'Cluster renderer reconnecting';
+            this.status('Reconnecting to Cluster renderer');
         });
-        client.on('layer', (ref, state) => {
+        client.on('transport-error', err => {
+            if (client !== this.client) return;
+            const code = err.code;
+            const message = code === 'ENOENT' || code === 'ECONNREFUSED'
+                ? 'Cluster renderer offline · check MGU Store'
+                : code === 'EACCES' || code === 'EPERM'
+                    ? 'Cluster renderer access refused · check MGU Store'
+                    : code === 'ETIMEDOUT'
+                        ? 'Cluster renderer timed out · retrying'
+                        : 'Cluster renderer disconnected · retrying';
+            this.status(message, err.message);
+        });
+        client.on('layer', (ref, state, reason) => {
             if (client !== this.client || ref !== this.ref || !this.shown) return;
-            if (state === 'shown') this.message = 'Driver display active';
-            if (state === 'waiting' || state === 'parked') this.message = this.selectMessage();
-            if (state === 'error' || state === 'stalled' || state === 'suspended') {
-                this.message = 'Driver display paused by renderer';
-            }
+            if (state === 'shown') this.status('Driver display active');
+            if (state === 'waiting' || state === 'parked') this.status(this.selectMessage());
+            if (state === 'error') this.fail('Cluster renderer rejected the widget', reason);
+            if (state === 'stalled' || state === 'suspended') this.status('Driver display paused by renderer', reason);
+        });
+        client.on('target', (name, state, holder, reason) => {
+            if (client !== this.client || !this.area || name !== this.area.name || !this.shown) return;
+            if (state === 'parked') this.status(this.selectMessage());
+            if (state === 'unavailable') this.status('Driver display unavailable · waiting for cluster', reason);
         });
         client.on('quarantine', (reason) => {
-            if (reason && client === this.client) {
-                this.stop();
-                this.message = 'Driver display paused by renderer';
-            }
+            if (reason && client === this.client) this.fail('Driver display paused until the next ignition cycle', reason);
         });
-        client.on('error', () => {
-            if (client === this.client) {
-                this.stop();
-                this.message = 'Cluster renderer refused the widget';
-            }
+        client.on('refused', (op, ref, reason) => {
+            if (client !== this.client) return;
+            const notSupported = /not supported/i.test(reason || '');
+            this.fail(notSupported ? 'Cluster renderer unavailable on this head unit'
+                : op === 'hello' ? 'Cluster renderer handshake refused'
+                    : 'Cluster renderer rejected the widget', reason);
         });
         client.connect();
+    }
+
+    fail(message, detail) {
+        this.stop();
+        this.status(message, detail);
     }
 
     selectMessage() {

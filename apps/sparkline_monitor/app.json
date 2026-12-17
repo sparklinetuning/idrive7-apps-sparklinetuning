@@ -2,13 +2,16 @@
   "id": "sparkline_monitor",
   "title": "SparkLine Performance",
   "description": "Read-only SparkLine performance monitor for iDrive 7 and 8, with an E30 dashboard and driver-display widget",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "vendor": "SparkLine",
   "loggingId": "OSL1",
   "mguHmi": [
     "ID7",
     "ID8"
   ],
+  "requires": {
+    "cluster-render": "0.9.8"
+  },
   "signals": {
     "de.bmw.infotainment.vehicle.CDS": {
       "_optional": "Engine speed and temperature",

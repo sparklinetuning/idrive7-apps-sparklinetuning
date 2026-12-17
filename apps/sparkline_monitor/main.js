@@ -6,6 +6,14 @@ const Screens = require('./screen_layout');
 const { ClusterWidget } = require('./cluster_widget');
 const W=1600;
 const C={bg:'#080c10',panel:'#0c151c',edge:'#53616a',white:'#f5f7f9',muted:'#bac4cb',dim:'#86949e',cyan:'#36d8f2',blue:'#22a3c4',red:'#ff304b',green:'#53dca3',track:'#293239',amber:'#ffc76a',silver:'#c6ccd1'};
+const MONITOR_BUTTON = {
+ on: { fill: '#4a1423', stops: [[0,'#662133'],[1,'#28101a']], edge: C.red, ink: C.white },
+ off: { fill: '#121f2a', stops: [[0,'#1b2d3a'],[1,'#0d161e']], edge: '#405563', ink: C.muted }
+};
+const E30_BUTTON = {
+ on: { fill: '#2c170c', stops: [[0,'#392113'],[1,'#181009']], edge: '#a46034', ink: '#ffd09b' },
+ off: { fill: '#100b08', stops: [[0,'#1b120e'],[1,'#0d0907']], edge: '#573925', ink: '#e8b58a' }
+};
 const P=['Dashboard','Fuel & Turbo','Logs','Settings','E30 Cluster'];
 const E30_PAGE = 4;
 const RENDER_TABS = P.map((name, i) => i === 3 ? 'Quick setup' : name);
@@ -21,11 +29,12 @@ function card(c,x,y,w,h,accent){
  c.strokeRoundRect(x,y,w,h,13,1.3,accent||C.edge);
  line(c,x+16,y+1,x+w-16,y+1,accent||'#87939b',.8);
 }
-function button(c,x,y,w,h,label,on,fn,key){
- c.roundRect(x,y,w,h,9,on?'#4a1423':'#121f2a');
- if(c.card)c.card(x,y,w,h,9,on?[[0,'#662133'],[1,'#28101a']]:[[0,'#1b2d3a'],[1,'#0d161e']]);
- c.strokeRoundRect(x,y,w,h,9,1.3,on?C.red:'#405563');
- text(c,label,x+w/2,y+h/2+8,21,on?C.white:C.muted,'bold','center');
+function button(c,x,y,w,h,label,on,fn,key,palette=MONITOR_BUTTON){
+ const {fill,stops,edge,ink}=on?palette.on:palette.off;
+ c.roundRect(x,y,w,h,9,fill);
+ if(c.card)c.card(x,y,w,h,9,stops);
+ c.strokeRoundRect(x,y,w,h,9,1.3,edge);
+ text(c,label,x+w/2,y+h/2+8,21,ink,'bold','center');
  if(fn&&c.target)c.target(x,y,w,h,fn,key);
 }
 function meter(c,x,y,w,v,max,col=C.cyan){
@@ -234,25 +243,26 @@ function csvCell(value) {
 function renderE30(ctx, data, state) {
  const layout = Screens.open(ctx);
  const { frame, canvas:c, bounds } = layout;
- c.clear('#08090a');
+ c.clear('#080605');
  if (c.chrome) c.chrome.tabs = { tabs: RENDER_TABS, sel: E30_PAGE, badges: [] };
- const h = 422;
- const w = Math.min(bounds.width - 32, h * (layout.id8 ? 3.55 : 8/3));
+ const h = 428;
+ const w = Math.min(bounds.width - 32, h * (layout.id8 ? 3.42 : 8/3));
  // The kit lays out a 520px logical page. Keep the face and its actions in that page.
- E30.draw(frame, data, { x: bounds.left + (bounds.width - w)/2, y: 41, w, h }, state.sweep);
- button(c,25,472,206,39,'Dashboard',false,state.dashboard,'e30-back');
- button(c,1080,472,217,39,'Reset trip',false,state.resetTrip,'e30-trip-reset');
- button(c,1306,472,229,39,state.demo ? 'Preview only' : state.cluster ? 'Driver display off' : 'Driver display on',state.cluster,state.toggle,'e30-toggle');
+ E30.draw(frame, data, { x: bounds.left + (bounds.width - w)/2, y: 38, w, h }, state.sweep);
+ button(c,25,472,206,39,'Dashboard',false,state.dashboard,'e30-back',E30_BUTTON);
+ button(c,1080,472,217,39,'Reset trip',false,state.resetTrip,'e30-trip-reset',E30_BUTTON);
+ button(c,1306,472,229,39,state.demo ? 'Preview only' : state.cluster ? 'Driver display off' : 'Driver display on',
+     state.cluster,state.demo ? null : state.toggle,'e30-toggle',E30_BUTTON);
  const status = state.demo ? 'DEMO / SIMULATED' : state.sweep !== null ? 'STARTUP SWEEP' :
-     !data.available ? 'WAITING FOR ROAD SPEED AND RPM' : state.message;
- text(c,status,656,499,18,state.demo?C.amber:C.muted,'label','center');
+     !data.available && state.message === 'Driver display off' ? 'Waiting for road speed and RPM' : state.message;
+ text(c,status,656,499,18,'#d39d71','label','center');
  return frame;
 }
 
 const options={units:['psi','bar'],power:['hp','kw'],torque:['nm','lbft'],knockThreshold:[1,1.5,2,2.5,3,4,5,6],iatWarningC:[40,45,50,55,60,65,70,75],flash:['on','off'],cylinders:['4','6','8'],demo:['off','on'],logHz:[1,2,5],diagnostics:['off','on']};
 mgu.run({async start(ctx){
  const bridge = new Bridge(ctx);
- const cluster = new ClusterWidget(ctx.spec && ctx.spec.id || 'sparkline_monitor');
+ const cluster = new ClusterWidget(ctx.spec && ctx.spec.id || 'sparkline_monitor', null, ctx.log);
  const trip = new E30.TripCounter();
  bridge.watch();
  let page=0,peaks=emptyPeaks(),series=[],nextSampleAt=0,mode=null,anim=0,lastFrame=0,lastRate=0;
